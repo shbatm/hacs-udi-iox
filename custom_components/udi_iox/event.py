@@ -30,7 +30,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from homeassistant.components.event import (
-    ATTR_PRESS_COUNT,
     ButtonEventType,
     EventDeviceClass,
     EventEntity,
@@ -63,6 +62,11 @@ if TYPE_CHECKING:
 # EventEntity unique-id suffix; re-imported by models.py for stale-entity
 # cleanup so both sides stay in sync.
 EVENT_BUTTON_UNIQUE_ID_SUFFIX = "_button"
+
+# Value of ``EventEntityStateAttribute.PRESS_COUNT`` (HA 2027.1+); the
+# ``ATTR_PRESS_COUNT`` constant is deprecated and the enum member is newer
+# than the minimum supported HA version.
+_ATTR_PRESS_COUNT = "press_count"
 
 # Verbs that mark a node as "button-shaped" → BUTTON device class.
 # Motion/doorbell plugins (just DOORBELL_PRESS) get no device class.
@@ -278,7 +282,7 @@ class ISYButtonEvent(ISYNodeEntity, EventEntity):
             elif (standard := STANDARD_EVENTS.get(control)) is not None:
                 attributes[ATTR_DIRECTION] = standard.direction
                 if standard.press_count is not None:
-                    attributes[ATTR_PRESS_COUNT] = standard.press_count
+                    attributes[_ATTR_PRESS_COUNT] = standard.press_count
                 if standard.event_type == ButtonEventType.LONG_PRESS_START:
                     self._last_fade_direction = standard.direction
         attributes[ATTR_COMMAND] = command
