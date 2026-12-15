@@ -38,7 +38,7 @@ The earlier-generation **Polisy** controller is end-of-life and no longer a targ
 
 Before starting the setup flow, gather:
 
-- A **Universal Devices portal account** (the same email + password you use to sign in at <https://my.isy.io>). The eisy on IoX 6+ authenticates against the portal — local admin credentials are not supported by the integration yet.
+- A **Universal Devices portal account** (the same email + password you use to sign in at <https://my.isy.io>). The eisy on IoX 6+ authenticates against the portal — local admin credentials are not supported (Universal Devices is retiring local login).
   - If you don't have a portal account, follow the "Sign up" link on <https://my.isy.io> and link your controller there first.
 - The **base URL of your eisy**, including the scheme and port. Examples:
   - `https://eisy.local:443` (default portal-mode port on the local network)
