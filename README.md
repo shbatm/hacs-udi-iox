@@ -1,8 +1,8 @@
 # hacs-udi-iox
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=shbatm&repository=hacs-udi-iox&category=integration)
 
-Home Assistant custom component for **Universal Devices eisy** controllers running **IoX 6.0+**.
+Home Assistant custom integration for **Universal Devices eisy** controllers running **IoX 6.0+**.
 
 ## What's new vs. the core `isy994` integration
 
@@ -24,9 +24,13 @@ If you have ISY-994 hardware, use the existing Home Assistant core [`isy994` int
 
 The earlier-generation **Polisy** controller is end-of-life and no longer a target for this integration — the SSDP / DHCP discovery matchers have been narrowed to eisy. Polisy users can still configure the integration manually (the IoX 6 protocol is the same), but auto-discovery won't surface a Polisy on the network.
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Why a separate repo
 
 `hacs-isy994` was a stable beta-testing channel for the upstream `isy994` integration which served its purpose, but I no longer want to maintain legacy hardware support for Home Assistant's core `isy994` and try to maintain both new features and legacy support in another repo. The eisy / IoX-6+ rewrite is a clean break: different library (`pyisyox` v6 with JWT/portal auth, WebSocket-only, classifier-driven entity routing, ergonomic Node wrappers). Forcing existing `hacs-isy994` users onto that rewrite would regress their working ISY-994 setups, so this is a new repo with a new domain.
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Installation
 
@@ -47,12 +51,12 @@ Before starting the setup flow, gather:
 
   The default port for portal (JWT) auth is `443`. Visit `https://<your-controller>/desc` in a browser to confirm the controller responds — if you get a self-signed-cert warning, that's normal.
 
-### HACS install
+### Install from the Marketplace
 
-This is a HACS Custom Repository:
+Requires Home Assistant 2026.12 or newer. Starting with 2026.11, Home Assistant's built-in **Marketplace** (Settings → Marketplace) replaces HACS, which no longer installs on these versions.
 
-1. Open HACS in Home Assistant: [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?repository=hacs-udi-iox&owner=shbatm&category=integration) (or HACS → ⋮ → Custom repositories → add `https://github.com/shbatm/hacs-udi-iox`, category Integration).
-2. Install, restart HA.
+1. Open this repository in the Marketplace: [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=shbatm&repository=hacs-udi-iox&category=integration) (or Settings → Marketplace → **Add repository** → `https://github.com/shbatm/hacs-udi-iox`, type Integration). Adding a repository that isn't in the default catalog needs the Marketplace's GitHub connection.
+2. Install, then restart Home Assistant.
 3. Add the integration: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=udi_iox) (or Settings → Devices & Services → **+ Add Integration** → search "Universal Devices IoX").
 
 ### Setup parameters
@@ -71,7 +75,7 @@ After the credentials step the flow lands on the **Options** step (the same form
 ## Removal
 
 1. Settings → Devices & Services → Universal Devices IoX → ⋮ → Delete (removes the config entry, its devices, and its entities).
-2. Optionally remove the repository in HACS (Integrations → Universal Devices IoX → ⋮ → Remove) and restart HA.
+2. Optionally uninstall it from the Marketplace (Settings → Marketplace → Universal Devices IoX → Uninstall) and restart Home Assistant.
 
 ## Configuration
 
@@ -168,6 +172,10 @@ Required for any state / event / command bug — the integration emits per-event
 
 Debug logging captures every WebSocket frame plus REST request, so keep the reproduction window short — even a few minutes generates several MB.
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Roadmap
 
 Open issues and milestones are tracked in [GitHub Issues](https://github.com/shbatm/hacs-udi-iox/issues).
+
+<!-- ha-marketplace:exclude-end -->
