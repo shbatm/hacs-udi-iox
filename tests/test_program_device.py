@@ -233,7 +233,7 @@ def test_program_device_info_uses_parent_folder_as_suggested_area() -> None:
 
     device_info = program_device_info(controller, program, host="http://localhost")
 
-    assert device_info.get("suggested_area") == "Lighting"
+    assert device_info.suggested_area == "Lighting"
 
 
 def test_program_device_info_skips_synthetic_root_folder() -> None:
@@ -260,7 +260,7 @@ def test_program_device_info_skips_synthetic_root_folder() -> None:
 
     device_info = program_device_info(controller, program, host="http://localhost")
 
-    assert device_info.get("suggested_area") is None
+    assert device_info.suggested_area is None
 
 
 def test_program_device_info_root_program_has_none() -> None:
@@ -276,4 +276,4 @@ def test_program_device_info_root_program_has_none() -> None:
 
     device_info = program_device_info(controller, program, host="http://localhost")
 
-    assert device_info.get("suggested_area") is None
+    assert device_info.suggested_area is None
