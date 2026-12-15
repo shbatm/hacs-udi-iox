@@ -6,6 +6,19 @@ Sub-button entities (KeypadLinc accessory buttons) are
 disabled-by-default — a single keypad would otherwise register 6-8
 unused entities.
 
+Insteon paddles, keypad buttons and RemoteLincs (see
+``uses_standard_button_types``) fire Home Assistant's standard button
+event types, mirroring core ``isy994``: On/Off -> ``single_press``, Fast
+On/Off -> ``multi_press`` (``press_count`` 2), Fade Up/Down ->
+``long_press_start``, Fade Stop -> ``long_press_end``, with a
+``direction`` attribute (``up``/``down``) for the two paddle positions.
+Every event also carries the IoX command slug (``on``, ``fast_off``, …)
+in the ``command`` attribute -- the name these entities used as their
+``event_type`` before -- and the device triggers match on it, so saved
+device-trigger automations keep working. Commands with no standard
+equivalent (``brighten``/``dim``, plugin verbs) and all other nodes keep
+the command slug as their ``event_type``.
+
 A KeypadLinc/RemoteLinc sub-button's last-commanded level rides along
 as the ``button_status`` extra-state-attribute (#85, amended per
 #101) -- see ``ISYButtonEvent.extra_state_attributes`` for scoping and
@@ -14,16 +27,30 @@ staleness rules.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, NamedTuple
 
-from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.components.event import (
+    ATTR_PRESS_COUNT,
+    ButtonEventType,
+    EventDeviceClass,
+    EventEntity,
+)
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import slugify
 from pyisyox import Event, Node, NodeLifecycleAction, NodeLifecycleEvent
-from pyisyox.constants import CMD_OFF, CMD_ON
+from pyisyox.constants import (
+    CMD_FADE_DOWN,
+    CMD_FADE_STOP,
+    CMD_FADE_UP,
+    CMD_OFF,
+    CMD_OFF_FAST,
+    CMD_ON,
+    CMD_ON_FAST,
+    Protocol,
+)
 from pyisyox.schema.nodedef import Command
 
 from .entity import ISYNodeEntity, _resolve_device_info, node_status_int
@@ -42,9 +69,58 @@ EVENT_BUTTON_UNIQUE_ID_SUFFIX = "_button"
 _BUTTON_SHAPED_VERBS = frozenset({CMD_ON, CMD_OFF})
 
 
+#: Event attribute carrying the IoX command slug (the pre-standard
+#: ``event_type``); device triggers match on it.
+ATTR_COMMAND: Final = "command"
+ATTR_DIRECTION: Final = "direction"
+DIRECTION_UP: Final = "up"
+DIRECTION_DOWN: Final = "down"
+
+
+class _StandardEvent(NamedTuple):
+    """Standard button event type + direction/count for one IoX command."""
+
+    event_type: ButtonEventType
+    direction: str
+    press_count: int | None = None
+
+
+#: Same mapping as core ``isy994``. ``CMD_FADE_STOP`` isn't listed: it
+#: maps to ``long_press_end`` and takes the direction of the fade it ends.
+STANDARD_EVENTS: Final[dict[str, _StandardEvent]] = {
+    CMD_ON: _StandardEvent(ButtonEventType.SINGLE_PRESS, DIRECTION_UP),
+    CMD_OFF: _StandardEvent(ButtonEventType.SINGLE_PRESS, DIRECTION_DOWN),
+    CMD_ON_FAST: _StandardEvent(ButtonEventType.MULTI_PRESS, DIRECTION_UP, 2),
+    CMD_OFF_FAST: _StandardEvent(ButtonEventType.MULTI_PRESS, DIRECTION_DOWN, 2),
+    CMD_FADE_UP: _StandardEvent(ButtonEventType.LONG_PRESS_START, DIRECTION_UP),
+    CMD_FADE_DOWN: _StandardEvent(ButtonEventType.LONG_PRESS_START, DIRECTION_DOWN),
+}
+
+
 def event_type_for_command(command: Command) -> str:
     """Slug for a sent command — its name if it has one, else the wire id."""
     return slugify(command.name) or command.id.lower()
+
+
+def uses_standard_button_types(node: Node, sent: set[str]) -> bool:
+    """Whether ``node`` is a physical Insteon button that gets standard types.
+
+    Derived from the nodedef rather than a type table: an Insteon node that
+    sends both On and Fast On (a double tap) *and* either sends Fade Up (a
+    hold) or accepts On (a load switch's own paddle). That covers
+    SwitchLinc / KeypadLinc / InLineLinc / BallastLinc paddles, keypad
+    buttons and RemoteLincs, and leaves out sensors that merely report
+    On/Off (motion, EZIO inputs, BinaryAlarm, sirens), whose On is not a
+    button press.
+    """
+    if node.protocol != Protocol.INSTEON:
+        return False
+    if not {CMD_ON, CMD_ON_FAST} <= sent:
+        return False
+    if CMD_FADE_UP in sent:
+        return True
+    nodedef = node.nodedef
+    return nodedef is not None and any(cmd.id == CMD_ON for cmd in nodedef.cmds.accepts)
 
 
 PARALLEL_UPDATES = 0
@@ -87,20 +163,31 @@ class ISYButtonEvent(ISYNodeEntity, EventEntity):
         self._attr_unique_id = (
             f"{isy_data.uuid}_{node.address}{EVENT_BUTTON_UNIQUE_ID_SUFFIX}"
         )
-        # Wire id -> event_type, used by ``_on_control``. Building the
-        # dict first dedupes any commands that slug to the same value
-        # while preserving first-seen order for ``event_types``.
-        self._event_type_by_control: dict[str, str] = {
+        # Wire id -> command slug (the ``command`` attribute, and the
+        # event_type for commands with no standard equivalent).
+        self._command_by_control: dict[str, str] = {
             cmd.id: event_type_for_command(cmd) for cmd in triggers
         }
+        sent = set(self._command_by_control)
+        self._standard = uses_standard_button_types(node, sent)
+        self._last_fade_direction: str | None = None
         self._attr_event_types = list(
-            dict.fromkeys(self._event_type_by_control.values())
+            dict.fromkeys(self._event_type(cmd.id) for cmd in triggers)
         )
-        if _BUTTON_SHAPED_VERBS.intersection(self._event_type_by_control):
+        if _BUTTON_SHAPED_VERBS.intersection(sent):
             self._attr_device_class = EventDeviceClass.BUTTON
         # KeypadLinc sub-buttons stay disabled by default; users opt in.
         if node.primary_address is not None:
             self._attr_entity_registry_enabled_default = False
+
+    def _event_type(self, control: str) -> str:
+        """The event_type ``control`` fires as on this entity."""
+        if self._standard:
+            if control == CMD_FADE_STOP:
+                return ButtonEventType.LONG_PRESS_END
+            if (standard := STANDARD_EVENTS.get(control)) is not None:
+                return standard.event_type
+        return self._command_by_control[control]
 
     async def async_added_to_hass(self) -> None:
         """Wildcard-subscribe to every control on this node — the event
@@ -176,9 +263,26 @@ class ISYButtonEvent(ISYNodeEntity, EventEntity):
         """
         if not self._isy_data.controller_events.stream_live:
             return
-        event_type = self._event_type_by_control.get(event.control)
-        if event_type is None:
+        control = event.control
+        command = self._command_by_control.get(control)
+        if command is None:
             return
-        attributes = {"event_info": event.event_info} if event.event_info else None
-        self._trigger_event(event_type, attributes)
+        attributes: dict[str, str | int] = {}
+        if self._standard:
+            if control == CMD_FADE_STOP:
+                # FADE_STOP has no direction of its own: it ends the last
+                # fade. With no fade in progress, report no direction.
+                if self._last_fade_direction is not None:
+                    attributes[ATTR_DIRECTION] = self._last_fade_direction
+                self._last_fade_direction = None
+            elif (standard := STANDARD_EVENTS.get(control)) is not None:
+                attributes[ATTR_DIRECTION] = standard.direction
+                if standard.press_count is not None:
+                    attributes[ATTR_PRESS_COUNT] = standard.press_count
+                if standard.event_type == ButtonEventType.LONG_PRESS_START:
+                    self._last_fade_direction = standard.direction
+        attributes[ATTR_COMMAND] = command
+        if event.event_info:
+            attributes["event_info"] = event.event_info
+        self._trigger_event(self._event_type(control), attributes)
         self.async_write_ha_state()

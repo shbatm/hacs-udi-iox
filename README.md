@@ -96,20 +96,36 @@ If you change your Universal Devices portal password the integration will detect
 
 ## Automations on button presses
 
-Insteon KeypadLinc accessory buttons (and any nodedef with a `cmds.sends`
-list — most Insteon load/dimmer controls and many PG3 plugin sources)
-are exposed as `event` entities. Each press updates the entity's state
-timestamp and sets its `event_type` attribute (`on`, `off`, `fast_on`,
-`fast_off`, `fade_up`, `fade_down`, `fade_stop`, …).
+Insteon KeypadLinc buttons (and any nodedef with a `cmds.sends` list —
+most Insteon load/dimmer controls and many PG3 plugin sources) are exposed
+as `event` entities. Each press updates the entity's state timestamp and
+sets its `event_type` attribute.
 
-**Use a device trigger for "fire on every press."** Settings →
-Automations & Scenes → Create Automation → When → Add trigger → Device,
-pick the KeypadLinc / SwitchLinc / etc., and choose e.g. *"… was switched
-On"*. This fires every time the button is pressed, even when the previous
-press was the same type — which is the behaviour most Insteon users
-expect.
+**Insteon paddles, keypad buttons and RemoteLincs** use Home Assistant's
+standard button event types, the same mapping as the core `isy994`
+integration:
 
-Equivalent YAML:
+| Press | `event_type` | Extra attributes |
+| --- | --- | --- |
+| On / Off | `single_press` | `direction`: `up` / `down` |
+| Fast On / Fast Off (double tap) | `multi_press` | `press_count`: `2`, `direction` |
+| Fade Up / Fade Down (hold) | `long_press_start` | `direction` |
+| Fade Stop (release after a hold) | `long_press_end` | `direction` of the fade it ends |
+
+Every event also carries the IoX command in the `command` attribute
+(`on`, `off`, `fast_on`, `fast_off`, `fade_up`, `fade_down`, `fade_stop`,
+…). Commands with no standard equivalent (`brighten` / `dim`) and other
+nodes (motion sensors, EZIO inputs, PG3 plugin nodes, …) keep the command
+name as their `event_type`.
+
+**Use Home Assistant's button triggers** (*Button pressed* with a number
+of presses, *Button held*, *Button hold ended*) for the standard types, or
+**a device trigger** for a specific IoX command: Settings → Automations &
+Scenes → Create Automation → When → Add trigger → Device, pick the
+KeypadLinc / SwitchLinc / etc., and choose e.g. *"… was switched On"*.
+Both fire on every press, even when the previous press was the same.
+
+Equivalent YAML for the device trigger:
 
 ```yaml
 trigger:
@@ -124,12 +140,28 @@ action:
       entity_id: light.kitchen_main
 ```
 
+The button triggers fire for both paddle directions; add a condition on
+the `direction` attribute (or use the device trigger) to tell On from Off.
+
 **Why not a state trigger?** A state trigger configured with `attribute:
-event_type` and `to: "on"` only fires when the attribute *changes*: pressing
-the same button twice in a row is the same `event_type` value both times,
-so the second press is silently dropped. The device trigger above sidesteps
-this by matching against the new state's `event_type` on every update,
-not just transitions.
+event_type` only fires when the attribute *changes*: pressing the same
+button twice in a row produces the same value both times, so the second
+press is silently dropped. The triggers above fire on every press.
+
+### Migrating from the old event types
+
+Before this change, Insteon buttons reported the IoX command name itself
+as the `event_type` (`event_type: "on"`, `"fast_off"`, …).
+
+- **Device triggers: no change needed.** They match on the IoX command,
+  which every event still carries in `command`.
+- **State triggers, conditions and templates that read `event_type`**
+  need updating. Either switch the attribute name — `event_type: "on"`
+  becomes `command: "on"` — or move to the standard types, e.g.
+  `event_type: single_press` plus `direction: up`.
+- The `command` attribute is a stable alias for the old names and isn't
+  scheduled for removal; new automations should prefer the standard types
+  or the button triggers.
 
 ## Supported devices
 
