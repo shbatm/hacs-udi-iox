@@ -77,8 +77,12 @@ async def test_event_on_control_fires_matching_event_type() -> None:
         )
         entity._on_control(evt)
     assert len(fired) == 1
-    _, attrs = fired[0]
-    assert attrs == {"event_info": "payload"}
+    event_type, attrs = fired[0]
+    # Only DON/DOF in the trigger list (no Fast On) -> not a standard-type
+    # button, so the command slug (the wire id here: these Commands carry
+    # no name) is still the event_type.
+    assert event_type == "don"
+    assert attrs == {"command": "don", "event_info": "payload"}
 
 
 async def test_event_on_control_ignores_unknown_verb() -> None:
@@ -301,3 +305,170 @@ async def test_event_on_control_ignores_st_status_report() -> None:
 
     _fires_nothing(stream_live=False)
     _fires_nothing(stream_live=True)
+
+
+# --- Standard button event types (Insteon paddles / keypads / remotes) ---
+
+
+def _nodedef_entity(nodedef_id: str, *, family_id: str = "1"):
+    """An ISYButtonEvent whose triggers are its nodedef's real ``cmds.sends``."""
+    from pyisyox.testing import (
+        make_controller,
+        make_load_result,
+        make_node,
+        make_node_record,
+    )
+
+    from custom_components.udi_iox.event import ISYButtonEvent
+
+    controller = make_controller(make_load_result())
+    record = make_node_record(
+        "AA AA AA 1", "Button", nodedef_id=nodedef_id, family_id=family_id
+    )
+    node = make_node(record, controller)
+    assert node.nodedef is not None, nodedef_id
+    triggers = list(node.nodedef.cmds.sends)
+    return ISYButtonEvent(
+        isy_data_for(controller), node=node, triggers=triggers, device_info=None
+    )
+
+
+def _press(entity, *controls: str) -> list[tuple[str, dict]]:
+    """Feed ``controls`` to the entity; return the (event_type, attrs) fired."""
+    from unittest.mock import patch
+
+    from pyisyox import Event
+
+    fired: list[tuple[str, dict]] = []
+    with (
+        patch.object(
+            type(entity),
+            "_trigger_event",
+            lambda self, ev, attrs=None: fired.append((ev, attrs)),
+        ),
+        patch.object(type(entity), "async_write_ha_state", lambda self: None),
+    ):
+        for control in controls:
+            entity._on_control(
+                Event(
+                    seqnum=0,
+                    timestamp="",
+                    control=control,
+                    action="",
+                    node_address="AA AA AA 1",
+                )
+            )
+    return fired
+
+
+@pytest.mark.parametrize(
+    "nodedef_id",
+    [
+        "KeypadButton_ADV",
+        "DimmerLampSwitch",
+        "RelayLampSwitch_ADV",
+        "BallastRelayLampSwitch",  # no fades, but accepts DON (its own paddle)
+        "RemoteLinc2",  # #114
+        "RemoteLinc2_ADV",  # #114
+    ],
+)
+def test_insteon_buttons_use_standard_event_types(nodedef_id: str) -> None:
+    """Insteon paddles, keypad buttons and RemoteLincs get the standard types."""
+    from homeassistant.components.event import ButtonEventType, EventDeviceClass
+
+    entity = _nodedef_entity(nodedef_id)
+    assert entity.device_class == EventDeviceClass.BUTTON
+    assert ButtonEventType.SINGLE_PRESS in entity.event_types
+    assert ButtonEventType.MULTI_PRESS in entity.event_types
+    # No legacy names for commands that have a standard equivalent.
+    assert not {"on", "off", "fast_on", "fast_off", "fade_up", "fade_down"} & set(
+        entity.event_types
+    )
+
+
+def test_standard_event_types_follow_the_nodedef() -> None:
+    """Only types the node can send are declared; extra verbs keep their slug."""
+    entity = _nodedef_entity("DimmerLampSwitch")
+    assert entity.event_types == [
+        "single_press",
+        "multi_press",
+        "long_press_start",
+        "long_press_end",
+        "brighten",
+        "dim",
+    ]
+    ballast = _nodedef_entity("BallastRelayLampSwitch")
+    assert ballast.event_types == ["single_press", "multi_press"]
+
+
+@pytest.mark.parametrize(
+    ("nodedef_id", "expected_types"),
+    [
+        ("PIR2844", ["on", "off"]),  # motion: On is not a press
+        ("EZIO2x4_Input", ["on", "off"]),
+        ("BinaryAlarm", ["on", "off", "fast_on", "fast_off"]),
+        ("Siren", ["fast_on", "fast_off"]),
+    ],
+)
+def test_non_button_insteon_nodes_keep_command_event_types(
+    nodedef_id: str, expected_types: list[str]
+) -> None:
+    """Sensors that merely report On/Off keep the command slugs unchanged."""
+    entity = _nodedef_entity(nodedef_id)
+    assert entity.event_types == expected_types
+    assert _press(entity, entity._node.nodedef.cmds.sends[0].id)[0][1] == {
+        "command": expected_types[0]
+    }
+
+
+def test_standard_event_attributes_per_command() -> None:
+    """Each Insteon command maps like core isy994, with the slug in ``command``."""
+    entity = _nodedef_entity("KeypadButton_ADV")
+    fired = _press(entity, "DON", "DOF", "DFON", "DFOF", "FDUP", "FDSTOP")
+    assert fired == [
+        ("single_press", {"direction": "up", "command": "on"}),
+        ("single_press", {"direction": "down", "command": "off"}),
+        (
+            "multi_press",
+            {"direction": "up", "press_count": 2, "command": "fast_on"},
+        ),
+        (
+            "multi_press",
+            {"direction": "down", "press_count": 2, "command": "fast_off"},
+        ),
+        ("long_press_start", {"direction": "up", "command": "fade_up"}),
+        ("long_press_end", {"direction": "up", "command": "fade_stop"}),
+    ]
+
+
+def test_fade_stop_takes_direction_of_the_fade_it_ends() -> None:
+    """FDSTOP reports the last fade's direction once; a bare stop has none."""
+    entity = _nodedef_entity("KeypadButton_ADV")
+    fired = _press(entity, "FDDOWN", "FDSTOP", "FDSTOP")
+    assert fired[1] == ("long_press_end", {"direction": "down", "command": "fade_stop"})
+    assert fired[2] == ("long_press_end", {"command": "fade_stop"})
+
+
+def test_unmapped_command_on_standard_button_keeps_its_slug() -> None:
+    """BRT/DIM have no standard equivalent: slug event_type, no direction."""
+    entity = _nodedef_entity("DimmerLampSwitch")
+    assert _press(entity, "BRT") == [("brighten", {"command": "brighten"})]
+
+
+def test_non_insteon_node_is_never_standard() -> None:
+    """The mapping is Insteon-only: the same nodedef on another family is not."""
+    from pyisyox.testing import (
+        make_controller,
+        make_load_result,
+        make_node,
+        make_node_record,
+    )
+
+    from custom_components.udi_iox.event import uses_standard_button_types
+
+    controller = make_controller(make_load_result())
+    node = make_node(
+        make_node_record("ZW 1", "Btn", nodedef_id="KeypadButton_ADV", family_id="4"),
+        controller,
+    )
+    assert not uses_standard_button_types(node, {"DON", "DOF", "DFON", "FDUP"})

@@ -136,6 +136,64 @@ async def test_attach_trigger_fires_on_matching_event_type(
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_saved_trigger_fires_on_standard_event_type(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    service_calls: list[ServiceCall],
+) -> None:
+    """Migration promise: a saved ``type: "on"`` device trigger keeps firing
+    after the entity switched to the standard ``single_press`` event type,
+    because it matches the ``command`` attribute every event carries."""
+    entity_id = "event.hallway_light_button_b"
+    device = _device_for_event_entity(hass, entity_id)
+    assert device is not None
+
+    assert await async_setup_component(
+        hass,
+        AUTOMATION_DOMAIN,
+        {
+            AUTOMATION_DOMAIN: [
+                {
+                    "trigger": [
+                        {
+                            CONF_PLATFORM: "device",
+                            CONF_DOMAIN: DOMAIN,
+                            CONF_DEVICE_ID: device.id,
+                            "entity_id": entity_id,
+                            CONF_TYPE: "on",
+                        }
+                    ],
+                    "action": {"service": "test.automation"},
+                }
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    types = ["single_press", "multi_press", "long_press_start", "long_press_end"]
+    for ts, command, direction in (
+        ("2026-12-15T18:00:00+00:00", "on", "up"),
+        ("2026-12-15T18:00:01+00:00", "on", "up"),
+        # Same standard event_type, different command: must not fire.
+        ("2026-12-15T18:00:02+00:00", "off", "down"),
+    ):
+        hass.states.async_set(
+            entity_id,
+            ts,
+            {
+                "event_type": "single_press",
+                "event_types": types,
+                "direction": direction,
+                "command": command,
+            },
+        )
+        await hass.async_block_till_done()
+
+    fired = [c for c in service_calls if c.domain == "test"]
+    assert len(fired) == 2
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_attach_trigger_does_not_fire_on_reconnect(
     hass: HomeAssistant,
     init_integration: MockConfigEntry,

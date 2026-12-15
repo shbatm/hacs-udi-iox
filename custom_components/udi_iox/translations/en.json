@@ -95,8 +95,8 @@
     "event": {
       "button": {
         "state_attributes": {
-          "event_type": {
-            "name": "Event type",
+          "command": {
+            "name": "IoX command",
             "state": {
               "brighten": "Brighten",
               "dim": "Dim",
@@ -108,6 +108,34 @@
               "off": "Off",
               "on": "On"
             }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "down": "Down",
+              "up": "Up"
+            }
+          },
+          "event_type": {
+            "name": "Event type",
+            "state": {
+              "brighten": "Brighten",
+              "dim": "Dim",
+              "fade_down": "Fade down",
+              "fade_stop": "Fade stop",
+              "fade_up": "Fade up",
+              "fast_off": "Fast off",
+              "fast_on": "Fast on",
+              "off": "Off",
+              "on": "On",
+              "long_press_end": "Long press end",
+              "long_press_start": "Long press start",
+              "multi_press": "Multi press",
+              "single_press": "Single press"
+            }
+          },
+          "press_count": {
+            "name": "Press count"
           }
         }
       }

@@ -2,9 +2,14 @@
 
 HA's state-trigger requires a value transition, so two identical
 presses in a row drop the second. This exposes one device trigger per
-(event entity, event_type) and fires on every state change whose
-``event_type`` attribute matches — the behaviour users coming from
+(event entity, IoX command) and fires on every state change whose
+``command`` attribute matches — the behaviour users coming from
 ``isy994_control`` automations expect.
+
+Trigger ``type`` values are the IoX command slugs (``on``, ``fast_off``,
+…). They were the entity's ``event_type`` before Insteon buttons moved to
+the standard button event types, and every event still carries its slug
+in ``command``, so saved device triggers keep firing unchanged.
 """
 
 from __future__ import annotations
@@ -41,7 +46,7 @@ from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .event import EVENT_BUTTON_UNIQUE_ID_SUFFIX, event_type_for_command
+from .event import ATTR_COMMAND, EVENT_BUTTON_UNIQUE_ID_SUFFIX, event_type_for_command
 
 if TYPE_CHECKING:
     from .models import IsyData
@@ -131,7 +136,7 @@ async def async_attach_trigger(
     action: TriggerActionType,
     trigger_info: TriggerInfo,
 ) -> CALLBACK_TYPE:
-    """Fire ``action`` on every state change whose ``event_type`` attribute matches."""
+    """Fire ``action`` on every state change whose ``command`` attribute matches."""
     entity_id: str = config[CONF_ENTITY_ID]
     target_type: str = config[CONF_TYPE]
     subtype: str = config.get(CONF_SUBTYPE, "")
@@ -170,7 +175,10 @@ async def async_attach_trigger(
         old_state = event.data["old_state"]
         if old_state is not None and old_state.state == "unavailable":
             return
-        if new_state.attributes.get("event_type") != target_type:
+        attributes = new_state.attributes
+        # ``command`` is on every event; ``event_type`` covers a state
+        # restored from before it existed.
+        if attributes.get(ATTR_COMMAND, attributes.get("event_type")) != target_type:
             return
         hass.async_run_hass_job(
             job,
