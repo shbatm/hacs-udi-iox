@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
 import probatio
-from homeassistant.const import (
-    CONF_ADDRESS,
-    CONF_COMMAND,
-    CONF_NAME,
-)
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -27,24 +23,35 @@ from pyisyox.constants import COMMAND_FRIENDLY_NAME
 
 from .const import DOMAIN
 
-# Domain-wide services
-SERVICE_SEND_PROGRAM_COMMAND = "send_program_command"
 
+class ISYService(StrEnum):
+    """Store keys for Universal Devices IoX services."""
+
+    SEND_PROGRAM_COMMAND = "send_program_command"
+    SEND_NODE_COMMAND = "send_node_command"
+    GET_NODE_COMMANDS = "get_node_commands"
+    RENAME_NODE = "rename_node"
+    SET_ZWAVE_PARAMETER = "set_zwave_parameter"
+    GET_ZWAVE_PARAMETER = "get_zwave_parameter"
+
+
+class ISYServiceArgument(StrEnum):
+    """Store keys for Universal Devices IoX service arguments."""
+
+    COMMAND = "command"
+    VALUE = "value"
+    PARAMETER = "parameter"
+    SIZE = "size"
+    NAME = "name"
+    ADDRESS = "address"
+    ISY = "isy"
+
+
+# Domain-wide services
 INTEGRATION_SERVICES = [
-    SERVICE_SEND_PROGRAM_COMMAND,
+    ISYService.SEND_PROGRAM_COMMAND,
 ]
 
-# Entity-targeting services (light, switch, climate, fan, cover, lock, etc.)
-SERVICE_SEND_NODE_COMMAND = "send_node_command"
-SERVICE_GET_NODE_COMMANDS = "get_node_commands"
-SERVICE_RENAME_NODE = "rename_node"
-SERVICE_SET_ZWAVE_PARAMETER = "set_zwave_parameter"
-SERVICE_GET_ZWAVE_PARAMETER = "get_zwave_parameter"
-
-CONF_VALUE = "value"
-CONF_ISY = "isy"
-CONF_PARAMETER = "parameter"
-CONF_SIZE = "size"
 
 VALID_NODE_COMMANDS = [
     "beep",
@@ -74,38 +81,40 @@ def _valid_iox_command(value: Any) -> str:
 SCHEMA_GROUP = "name-address"
 
 SERVICE_SEND_NODE_COMMAND_SCHEMA = {
-    probatio.Required(CONF_COMMAND): probatio.In(VALID_NODE_COMMANDS)
+    probatio.Required(ISYServiceArgument.COMMAND): probatio.In(VALID_NODE_COMMANDS)
 }
 
-SERVICE_RENAME_NODE_SCHEMA = {probatio.Required(CONF_NAME): cv.string}
+SERVICE_RENAME_NODE_SCHEMA = {probatio.Required(ISYServiceArgument.NAME): cv.string}
 
 SERVICE_SET_ZWAVE_PARAMETER_SCHEMA = {
-    probatio.Required(CONF_PARAMETER): probatio.All(
+    probatio.Required(ISYServiceArgument.PARAMETER): probatio.All(
         probatio.Coerce(int), probatio.Range(min=1)
     ),
-    probatio.Required(CONF_VALUE): probatio.Coerce(int),
+    probatio.Required(ISYServiceArgument.VALUE): probatio.Coerce(int),
     # ``select`` selectors hand the value back as a string ("1" / "2" /
     # "4"); coerce before the membership check so the schema accepts
     # both the UI's string form and an int from YAML / scripts.
-    probatio.Required(CONF_SIZE): probatio.All(
+    probatio.Required(ISYServiceArgument.SIZE): probatio.All(
         probatio.Coerce(int), probatio.In((1, 2, 4))
     ),
 }
 
 SERVICE_GET_ZWAVE_PARAMETER_SCHEMA = {
-    probatio.Required(CONF_PARAMETER): probatio.All(
+    probatio.Required(ISYServiceArgument.PARAMETER): probatio.All(
         probatio.Coerce(int), probatio.Range(min=1)
     ),
 }
 
 SERVICE_SEND_PROGRAM_COMMAND_SCHEMA = probatio.All(
-    probatio.AtLeastOne(CONF_ADDRESS, CONF_NAME),
+    probatio.AtLeastOne(ISYServiceArgument.ADDRESS, ISYServiceArgument.NAME),
     probatio.Schema(
         {
-            probatio.Exclusive(CONF_NAME, SCHEMA_GROUP): cv.string,
-            probatio.Exclusive(CONF_ADDRESS, SCHEMA_GROUP): cv.string,
-            probatio.Required(CONF_COMMAND): probatio.In(VALID_PROGRAM_COMMANDS),
-            probatio.Optional(CONF_ISY): cv.string,
+            probatio.Exclusive(ISYServiceArgument.NAME, SCHEMA_GROUP): cv.string,
+            probatio.Exclusive(ISYServiceArgument.ADDRESS, SCHEMA_GROUP): cv.string,
+            probatio.Required(ISYServiceArgument.COMMAND): probatio.In(
+                VALID_PROGRAM_COMMANDS
+            ),
+            probatio.Optional(ISYServiceArgument.ISY): cv.string,
         }
     ),
 )
@@ -154,10 +163,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
         Id wins over name; name lookup is exact-match (programs before
         folders). Folder targets are restricted to ``FOLDER_COMMANDS``.
         """
-        address = call.data.get(CONF_ADDRESS)
-        name = call.data.get(CONF_NAME)
-        command = call.data[CONF_COMMAND]
-        isy_name = call.data.get(CONF_ISY)
+        address = call.data.get(ISYServiceArgument.ADDRESS)
+        name = call.data.get(ISYServiceArgument.NAME)
+        command = call.data[ISYServiceArgument.COMMAND]
+        isy_name = call.data.get(ISYServiceArgument.ISY)
 
         targeted = list(_select_isy_data(hass, isy_name))
         if not targeted:
@@ -198,7 +207,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_SEND_PROGRAM_COMMAND,
+        service=ISYService.SEND_PROGRAM_COMMAND,
         service_func=async_send_program_command,
         schema=SERVICE_SEND_PROGRAM_COMMAND_SCHEMA,
     )
@@ -213,7 +222,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_SEND_NODE_COMMAND,
+        service=ISYService.SEND_NODE_COMMAND,
         schema=cv.make_entity_service_schema(SERVICE_SEND_NODE_COMMAND_SCHEMA),
         service_func=_async_send_node_command,
     )
@@ -228,7 +237,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_GET_NODE_COMMANDS,
+        service=ISYService.GET_NODE_COMMANDS,
         schema=cv.make_entity_service_schema({}),
         service_func=_async_get_node_commands,
         supports_response=SupportsResponse.ONLY,
@@ -244,7 +253,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_RENAME_NODE,
+        service=ISYService.RENAME_NODE,
         schema=cv.make_entity_service_schema(SERVICE_RENAME_NODE_SCHEMA),
         service_func=_async_rename_node,
     )
@@ -259,7 +268,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_SET_ZWAVE_PARAMETER,
+        service=ISYService.SET_ZWAVE_PARAMETER,
         schema=cv.make_entity_service_schema(SERVICE_SET_ZWAVE_PARAMETER_SCHEMA),
         service_func=_async_set_zwave_parameter,
     )
@@ -274,7 +283,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         domain=DOMAIN,
-        service=SERVICE_GET_ZWAVE_PARAMETER,
+        service=ISYService.GET_ZWAVE_PARAMETER,
         schema=cv.make_entity_service_schema(SERVICE_GET_ZWAVE_PARAMETER_SCHEMA),
         service_func=_async_get_zwave_parameter,
         supports_response=SupportsResponse.OPTIONAL,

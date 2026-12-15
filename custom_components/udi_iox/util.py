@@ -16,7 +16,8 @@ def _current_device_identifiers(entry: IsyConfigEntry) -> set[tuple[str, str]]:
     isy_data = entry.runtime_data
     identifiers: set[tuple[str, str]] = {(DOMAIN, isy_data.uuid)}
     for info in isy_data.devices.values():
-        identifiers.update(info.get("identifiers", ()))
+        if isinstance(info.identifiers, set):
+            identifiers.update(info.identifiers)
     return identifiers
 
 

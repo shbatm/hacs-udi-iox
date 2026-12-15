@@ -31,12 +31,7 @@ from pyisyox.testing import (
 
 from custom_components.udi_iox.const import DOMAIN
 from custom_components.udi_iox.services import (
-    SERVICE_GET_NODE_COMMANDS,
-    SERVICE_GET_ZWAVE_PARAMETER,
-    SERVICE_RENAME_NODE,
-    SERVICE_SEND_NODE_COMMAND,
-    SERVICE_SEND_PROGRAM_COMMAND,
-    SERVICE_SET_ZWAVE_PARAMETER,
+    ISYService,
     async_get_entities,
     async_setup_services,
 )
@@ -92,7 +87,7 @@ async def test_send_program_command_by_id_dispatches_via_wrapper(
 
     await hass.services.async_call(
         DOMAIN,
-        SERVICE_SEND_PROGRAM_COMMAND,
+        ISYService.SEND_PROGRAM_COMMAND,
         {CONF_ADDRESS: "0030", "command": "run_then"},
         blocking=True,
     )
@@ -111,7 +106,7 @@ async def test_send_program_command_by_name_resolves_then_dispatches(
 
     await hass.services.async_call(
         DOMAIN,
-        SERVICE_SEND_PROGRAM_COMMAND,
+        ISYService.SEND_PROGRAM_COMMAND,
         {CONF_NAME: "Switch", "command": "run_else"},
         blocking=True,
     )
@@ -126,7 +121,7 @@ async def test_send_program_command_unknown_id_raises(hass, service_controller) 
     with pytest.raises(HomeAssistantError, match="No program or folder with id"):
         await hass.services.async_call(
             DOMAIN,
-            SERVICE_SEND_PROGRAM_COMMAND,
+            ISYService.SEND_PROGRAM_COMMAND,
             {CONF_ADDRESS: "FFFF", "command": "run"},
             blocking=True,
         )
@@ -140,7 +135,7 @@ async def test_send_program_command_unknown_name_raises(
     with pytest.raises(HomeAssistantError, match="No program or folder named"):
         await hass.services.async_call(
             DOMAIN,
-            SERVICE_SEND_PROGRAM_COMMAND,
+            ISYService.SEND_PROGRAM_COMMAND,
             {CONF_NAME: "no-such", "command": "run"},
             blocking=True,
         )
@@ -158,7 +153,7 @@ async def test_send_program_command_folder_rejects_program_only_verb(
     with pytest.raises(HomeAssistantError, match="does not support command"):
         await hass.services.async_call(
             DOMAIN,
-            SERVICE_SEND_PROGRAM_COMMAND,
+            ISYService.SEND_PROGRAM_COMMAND,
             {CONF_ADDRESS: "0001", "command": "run_then"},
             blocking=True,
         )
@@ -173,11 +168,11 @@ async def test_rename_node_service_is_registered(hass, service_controller) -> No
     exercised at the entity layer (``ISYNodeEntity.async_rename_node``);
     here we just pin that the service is wired so HA can route to it."""
     await _wire_services_with_entry(hass, service_controller)
-    assert hass.services.has_service(DOMAIN, SERVICE_RENAME_NODE)
-    assert hass.services.has_service(DOMAIN, SERVICE_SEND_NODE_COMMAND)
-    assert hass.services.has_service(DOMAIN, SERVICE_GET_NODE_COMMANDS)
-    assert hass.services.has_service(DOMAIN, SERVICE_SET_ZWAVE_PARAMETER)
-    assert hass.services.has_service(DOMAIN, SERVICE_GET_ZWAVE_PARAMETER)
+    assert hass.services.has_service(DOMAIN, ISYService.RENAME_NODE)
+    assert hass.services.has_service(DOMAIN, ISYService.SEND_NODE_COMMAND)
+    assert hass.services.has_service(DOMAIN, ISYService.GET_NODE_COMMANDS)
+    assert hass.services.has_service(DOMAIN, ISYService.SET_ZWAVE_PARAMETER)
+    assert hass.services.has_service(DOMAIN, ISYService.GET_ZWAVE_PARAMETER)
 
 
 async def test_async_get_entities_returns_mapping(hass, service_controller) -> None:
@@ -455,7 +450,7 @@ async def test_send_program_command_no_matching_controller_raises(
     with pytest.raises(HomeAssistantError, match="No IoX controller matched"):
         await hass.services.async_call(
             DOMAIN,
-            SERVICE_SEND_PROGRAM_COMMAND,
+            ISYService.SEND_PROGRAM_COMMAND,
             {CONF_ADDRESS: "0030", "command": "run", "isy": "no-such-uuid"},
             blocking=True,
         )
@@ -501,26 +496,26 @@ async def test_entity_targeted_services_dispatch(hass, service_controller) -> No
         ) as esc:
             await hass.services.async_call(
                 DOMAIN,
-                SERVICE_SEND_NODE_COMMAND,
+                ISYService.SEND_NODE_COMMAND,
                 {"entity_id": stub.entity_id, "command": "beep"},
                 blocking=True,
             )
             await hass.services.async_call(
                 DOMAIN,
-                SERVICE_GET_NODE_COMMANDS,
+                ISYService.GET_NODE_COMMANDS,
                 {"entity_id": stub.entity_id},
                 blocking=True,
                 return_response=True,
             )
             await hass.services.async_call(
                 DOMAIN,
-                SERVICE_RENAME_NODE,
+                ISYService.RENAME_NODE,
                 {"entity_id": stub.entity_id, "name": "n"},
                 blocking=True,
             )
             await hass.services.async_call(
                 DOMAIN,
-                SERVICE_SET_ZWAVE_PARAMETER,
+                ISYService.SET_ZWAVE_PARAMETER,
                 {
                     "entity_id": stub.entity_id,
                     "parameter": 1,
@@ -531,7 +526,7 @@ async def test_entity_targeted_services_dispatch(hass, service_controller) -> No
             )
             await hass.services.async_call(
                 DOMAIN,
-                SERVICE_GET_ZWAVE_PARAMETER,
+                ISYService.GET_ZWAVE_PARAMETER,
                 {"entity_id": stub.entity_id, "parameter": 1},
                 blocking=True,
                 return_response=True,

@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.cover import (
-    ATTR_POSITION,
     CoverEntity,
     CoverEntityFeature,
+    CoverServiceArgument,
 )
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
@@ -105,7 +105,7 @@ class ISYCoverEntity(ISYNodeEntity, CoverEntity):
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Move the cover to a specific position."""
-        position = kwargs[ATTR_POSITION]
+        position = kwargs[CoverServiceArgument.POSITION]
         # HA gives 0-100 position. Scale up to 0-255 only when the editor
         # is a raw-byte range using the full 0-255 (classic Insteon).
         # Percent editors and byte-capped 0-100 ranges accept the user's
