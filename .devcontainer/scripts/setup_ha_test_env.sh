@@ -22,12 +22,13 @@ VENV_PYTHON="${VENV}/bin/python"
 echo "Updating pip, setuptools, and wheel..."
 ${VENV_PYTHON} -m pip install -U pip "setuptools>=70.0" wheel
 
-# Minimum HA version. Floor is 2026.11: the climate entity uses the
-# native_* temperature properties and devices link to their parent via
-# via_device_id. Core's pytest-homeassistant pins the matching
+# Minimum HA version. Floor is 2026.12: device infos are dataclasses
+# (attribute access, not dict .get) and climate reports temperature_unit
+# as a capability attribute; 2026.11 already required the native_*
+# climate temperature properties and via_device_id. Core's pytest-homeassistant pins the matching
 # homeassistant release. Keep in sync with hacs.json "homeassistant" +
 # the CI test job.
-HA_SPEC="pytest-homeassistant>=2026.11.0"
+HA_SPEC="pytest-homeassistant>=2026.12.0"
 
 echo "Building/pulling wheelhouse for Home Assistant (may take a while first run)..."
 set +e

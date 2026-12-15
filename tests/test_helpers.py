@@ -1161,7 +1161,7 @@ def test_suggested_area_uses_immediate_parent_folder(isy_data, options):
         isy_data, nodes, options, controller=controller, host="https://eisy.local"
     )
 
-    assert isy_data.devices["1A 2B 3C 1"].get("suggested_area") == "Living Room"
+    assert isy_data.devices["1A 2B 3C 1"].suggested_area == "Living Room"
 
 
 def test_suggested_area_climbs_through_plugin_controller_to_find_folder(
@@ -1226,9 +1226,9 @@ def test_suggested_area_climbs_through_plugin_controller_to_find_folder(
 
     # The child's parent_address is another node — the walk has to
     # climb through it before finding the folder.
-    assert isy_data.devices["n100_blind1"].get("suggested_area") == "Garage"
+    assert isy_data.devices["n100_blind1"].suggested_area == "Garage"
     # And the controller still finds the folder in one hop.
-    assert isy_data.devices["n100_controller"].get("suggested_area") == "Garage"
+    assert isy_data.devices["n100_controller"].suggested_area == "Garage"
 
 
 def test_suggested_area_innermost_folder_wins_in_nested_chain(isy_data, options):
@@ -1251,7 +1251,7 @@ def test_suggested_area_innermost_folder_wins_in_nested_chain(isy_data, options)
         isy_data, nodes, options, controller=controller, host="https://eisy.local"
     )
 
-    assert isy_data.devices["1A 2B 3C 1"].get("suggested_area") == "Living Room"
+    assert isy_data.devices["1A 2B 3C 1"].suggested_area == "Living Room"
 
 
 def test_suggested_area_root_node_has_none(isy_data, options, controller):
@@ -1264,7 +1264,7 @@ def test_suggested_area_root_node_has_none(isy_data, options, controller):
         isy_data, nodes, options, controller=controller, host="https://eisy.local"
     )
 
-    assert isy_data.devices["1A 2B 3C 1"].get("suggested_area") is None
+    assert isy_data.devices["1A 2B 3C 1"].suggested_area is None
 
 
 # --- convert_isy_value_to_hass coverage push ---
