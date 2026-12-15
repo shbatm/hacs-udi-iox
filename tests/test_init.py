@@ -78,26 +78,59 @@ async def test_shutdown_handler_stops_controller(
         stop.assert_awaited()
 
 
-async def test_async_remove_config_entry_device_blocks_known_devices(
-    hass: HomeAssistant,
+@pytest.mark.parametrize("platforms", [[Platform.LIGHT, Platform.SWITCH]])
+async def test_async_remove_config_entry_device(
+    hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
-    """Returns ``False`` for a device whose identifier is still owned by
-    the entry, ``True`` otherwise."""
-    from unittest.mock import MagicMock
+    """Live node devices and the hub can't be removed; a device the
+    controller no longer has can."""
+    from homeassistant.helpers import device_registry as dr
 
     from custom_components.udi_iox import async_remove_config_entry_device
 
-    entry = MagicMock()
-    # Real shape is dict[str, DeviceInfo]; the function only iterates
-    # the keys, but match the production type so the test reads true.
-    entry.runtime_data.devices = {"node_a": MagicMock(), "node_b": MagicMock()}
-    known_device = MagicMock()
-    known_device.identifiers = {(DOMAIN, "node_a")}
-    unknown_device = MagicMock()
-    unknown_device.identifiers = {(DOMAIN, "extinct_addr")}
+    registry = dr.async_get(hass)
+    entry = init_integration
+    uuid = entry.runtime_data.root.config.uuid
+    hub = registry.async_get_device_by_identifier((DOMAIN, uuid), entry.entry_id)
+    node = registry.async_get_device_by_identifier(
+        (DOMAIN, f"{uuid}_AA AA AA 1"), entry.entry_id
+    )
+    assert hub is not None
+    assert node is not None
+    stale = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{uuid}_ZZ ZZ ZZ 1")},
+    )
 
-    assert await async_remove_config_entry_device(hass, entry, known_device) is False
-    assert await async_remove_config_entry_device(hass, entry, unknown_device) is True
+    assert await async_remove_config_entry_device(hass, entry, hub) is False
+    assert await async_remove_config_entry_device(hass, entry, node) is False
+    assert await async_remove_config_entry_device(hass, entry, stale) is True
+
+
+@pytest.mark.parametrize("platforms", [[Platform.LIGHT, Platform.SWITCH]])
+async def test_setup_removes_stale_devices(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """A device for a node removed from the controller is dropped on the
+    next setup; live devices survive."""
+    from homeassistant.helpers import device_registry as dr
+
+    from custom_components.udi_iox.util import _async_cleanup_registry_entries
+
+    registry = dr.async_get(hass)
+    entry = init_integration
+    uuid = entry.runtime_data.root.config.uuid
+    before = {d.id for d in dr.async_entries_for_config_entry(registry, entry.entry_id)}
+    stale = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{uuid}_ZZ ZZ ZZ 1")},
+    )
+
+    _async_cleanup_registry_entries(hass, entry)
+
+    after = {d.id for d in dr.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert after == before
+    assert registry.async_get(stale.id) is None
 
 
 async def test_enable_programs_false_gates_legacy_and_device_programs(

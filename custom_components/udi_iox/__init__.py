@@ -53,7 +53,7 @@ from .helpers import (
 from .models import IsyConfigEntry, IsyData
 from .program_device import program_device_info
 from .services import async_setup_services
-from .util import _async_cleanup_registry_entries
+from .util import _async_cleanup_registry_entries, _current_device_identifiers
 
 CONFIG_SCHEMA = probatio.Schema(
     cv.deprecated(DOMAIN),
@@ -249,7 +249,5 @@ async def async_remove_config_entry_device(
     config_entry: IsyConfigEntry,
     device_entry: dr.DeviceEntry,
 ) -> bool:
-    """Remove an IoX config entry from a device."""
-    return not device_entry.identifiers.intersection(
-        (DOMAIN, unique_id) for unique_id in config_entry.runtime_data.devices
-    )
+    """Allow removing a device only once the controller no longer has it."""
+    return not device_entry.identifiers & _current_device_identifiers(config_entry)
