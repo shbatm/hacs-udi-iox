@@ -1,1 +1,1 @@
-pyisyox==6.0.3
+pyisyox==6.0.4

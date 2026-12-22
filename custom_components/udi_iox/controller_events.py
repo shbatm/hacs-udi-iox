@@ -41,7 +41,7 @@ ISSUE_LIFECYCLE_RELOAD = "lifecycle_reload_required"
 
 #: Seconds to wait after a non-CONNECTED status before reporting entities
 #: unavailable. The eisy emits a heartbeat every 30 s and pyisyox flags a
-#: stream stale at ~60 s; brief reconnects within ~30 s of that window
+#: silent stream stale at 120 s; brief reconnects within ~30 s of that window
 #: are common (TLS-renegotiate, brief Wi-Fi hiccup, controller-side
 #: reload). Reconnection during the debounce cancels the unavailable
 #: flip entirely so the user never sees the flicker. Reconnect itself
