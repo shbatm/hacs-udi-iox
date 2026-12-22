@@ -27,8 +27,9 @@ ${VENV_PYTHON} -m pip install -U pip "setuptools>=70.0" wheel
 # as a capability attribute; 2026.11 already required the native_*
 # climate temperature properties and via_device_id. Core's pytest-homeassistant pins the matching
 # homeassistant release. Keep in sync with hacs.json "homeassistant" +
-# the CI test job.
-HA_SPEC="pytest-homeassistant>=2026.12.0"
+# the CI test job. The bluetooth extra pins habluetooth, which the test
+# fixtures patch.
+HA_SPEC="pytest-homeassistant[bluetooth]>=2026.12.0"
 
 echo "Building/pulling wheelhouse for Home Assistant (may take a while first run)..."
 set +e
