@@ -70,8 +70,9 @@ jobs:
           python -m pip install -U pip "setuptools>=70.0" wheel
           # Mirror .devcontainer/scripts/setup_ha_test_env.sh. Core's
           # pytest-homeassistant pins the matching homeassistant + pytest
-          # toolchain; the floor tracks hacs.json "homeassistant".
-          python -m pip install --prefer-binary "pytest-homeassistant>=2026.12.0" \
+          # toolchain; the floor tracks hacs.json "homeassistant". The
+          # bluetooth extra pins habluetooth, which its fixtures patch.
+          python -m pip install --prefer-binary "pytest-homeassistant[bluetooth]>=2026.12.0" \
             pytest-timeout
           python -m pip install -r requirements.txt
       - name: Run pytest
