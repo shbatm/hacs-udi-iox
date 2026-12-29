@@ -390,6 +390,52 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Change the connection details of an existing entry."""
+        errors = {}
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            new_data = {**entry.data, **user_input}
+            if not user_input.get(CONF_PASSWORD):
+                new_data[CONF_PASSWORD] = entry.data[CONF_PASSWORD]
+            try:
+                info = await validate_input(self.hass, new_data)
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            except InvalidHost:
+                errors["base"] = "invalid_host"
+            except InvalidAuth:
+                errors[CONF_PASSWORD] = "invalid_auth"
+            else:
+                await self.async_set_unique_id(
+                    info[ISY_CONF_UUID], raise_on_progress=False
+                )
+                self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(entry, data=new_data)
+
+        defaults = user_input or entry.data
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(CONF_HOST, default=defaults[CONF_HOST]): str,
+                    probatio.Required(
+                        CONF_USERNAME, default=defaults[CONF_USERNAME]
+                    ): str,
+                    probatio.Optional(
+                        probatio.Secret(CONF_PASSWORD)
+                    ): _PASSWORD_SELECTOR,
+                    probatio.Optional(
+                        CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, False)
+                    ): bool,
+                }
+            ),
+            errors=errors,
+            description_placeholders={"sample_ip": "https://eisy.local:443"},
+        )
+
 
 class OptionsFlowHandler(config_entries.OptionsFlow):
     """Handle an option flow for IoX."""
