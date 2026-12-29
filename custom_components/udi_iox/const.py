@@ -149,11 +149,14 @@ PLATFORMS = {
     *PROGRAM_DEVICE_PLATFORMS,
     *ROOT_NODE_PLATFORMS,
     *VARIABLE_PLATFORMS,
+    Platform.UPDATE,
 }
 
 ISY_CONF_UUID = "uuid"
 
 EVENT_STREAM_UNIQUE_ID_SUFFIX = "event_stream"
+REBOOT_REQUIRED_UNIQUE_ID_SUFFIX = "reboot_required"
+SYSTEM_UPDATE_UNIQUE_ID_SUFFIX = "system_update"
 
 # Special Subnodes for some Insteon Devices
 SUBNODE_CLIMATE_COOL = 2

@@ -27,7 +27,9 @@ from .const import (
     NODE_PARALLEL_PLATFORMS,
     NODE_PLATFORMS,
     PROGRAM_PLATFORMS,
+    REBOOT_REQUIRED_UNIQUE_ID_SUFFIX,
     ROOT_NODE_PLATFORMS,
+    SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
     VARIABLE_PLATFORMS,
 )
 from .event import EVENT_BUTTON_UNIQUE_ID_SUFFIX
@@ -131,6 +133,11 @@ class IsyData:
         current_unique_ids: set[tuple[Platform, str]] = {
             (Platform.BUTTON, f"{self.uuid}_query"),
             (Platform.SENSOR, f"{self.uuid}_{EVENT_STREAM_UNIQUE_ID_SUFFIX}"),
+            (
+                Platform.BINARY_SENSOR,
+                f"{self.uuid}_{REBOOT_REQUIRED_UNIQUE_ID_SUFFIX}",
+            ),
+            (Platform.UPDATE, f"{self.uuid}_{SYSTEM_UPDATE_UNIQUE_ID_SUFFIX}"),
         }
 
         # Structure and prefixes here must match what's added in __init__ and helpers

@@ -320,6 +320,7 @@ class _StubControllerEvents:
     # tests want the event platform to emit; the replay-suppression
     # test flips this to False explicitly.
     stream_live = True
+    upgrade_action = None
 
     @staticmethod
     def _noop_unsub(*_args: object, **_kwargs: object):  # type: ignore[no-untyped-def]
@@ -328,6 +329,7 @@ class _StubControllerEvents:
     subscribe_node = _noop_unsub
     subscribe_lifecycle = _noop_unsub
     subscribe_ws_status = _noop_unsub
+    subscribe_system_update = _noop_unsub
     subscribe_program = _noop_unsub
     subscribe_variable = _noop_unsub
 

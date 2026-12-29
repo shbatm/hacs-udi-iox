@@ -102,6 +102,12 @@ If you change your Universal Devices portal password the integration will detect
 
 The eisy device has a diagnostic **Event stream** sensor that shows the live connection to the controller: `connecting`, `syncing`, `connected`, `disconnected` or `login_failed`. It changes right away and stays available while the eisy is offline, so you can use it in an automation that alerts you. Other entities become unavailable only after 90 seconds without a connection.
 
+### Updates
+
+The eisy device has a **Firmware** update entity. One upgrade on the eisy installs every package, so there is one entity: it shows the IoX version and mentions the other packages, such as eisy-ui. Its release notes cover every version you don't have yet. A **Reboot required** sensor turns on when an upgrade needs a reboot to finish.
+
+Home Assistant doesn't install the upgrade. Start it from the eisy's own **Upgrade Packages** page. The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
+
 ## Automations on button presses
 
 Insteon KeypadLinc buttons (and any nodedef with a `cmds.sends` list —
