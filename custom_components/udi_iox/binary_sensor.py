@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
-from pyisyox import Event, Group, Node, Program, SystemUpgradeAction
+from pyisyox import Event, Group, Node, Program
 from pyisyox.constants import (
     CMD_OFF,
     CMD_ON,
@@ -655,7 +655,4 @@ class ISYRebootRequiredSensor(ISYSystemEntity, BinarySensorEntity):
 
     @callback
     def _update_attrs(self) -> None:
-        action = self._isy_data.controller_events.upgrade_action
-        self._attr_is_on = (
-            None if action is None else action == SystemUpgradeAction.REBOOT_REQUIRED
-        )
+        self._attr_is_on = self._isy_data.controller_events.reboot_required
