@@ -427,16 +427,16 @@ async def test_dhcp_rediscovery_preserves_existing_port(hass) -> None:
     assert entry.data[CONF_HOST] == "http://5.6.7.8:9090"
 
 
-async def test_ssdp_discovery_uses_https_port_for_https_scheme(hass) -> None:
-    """An https:// SSDP URL with no explicit port defaults to HTTPS_PORT
-    ."""
-    info = _ssdp_info(host="9.9.9.9")
-    info.ssdp_location = "https://9.9.9.9/desc.xml"
-    info.upnp[ssdp.ATTR_UPNP_PRESENTATION_URL] = "https://9.9.9.9/"
+async def test_ssdp_discovery_prefills_the_api_address(hass) -> None:
+    """The eisy announces http on port 8080, but its API is https on 443."""
     result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=info
+        DOMAIN,
+        context={"source": config_entries.SOURCE_SSDP},
+        data=_ssdp_info(host="9.9.9.9"),
     )
     assert result["type"] == data_entry_flow.FlowResultType.FORM
+    host = next(k for k in result["data_schema"].schema if k == CONF_HOST)
+    assert host.default() == "https://9.9.9.9:443"
 
 
 async def test_validate_input_rejects_non_http_scheme(hass) -> None:
@@ -489,7 +489,7 @@ _UUID = "00:21:b9:01:23:45"
 
 def _ssdp_info(model_version: str = "6.0.4", host: str = "1.2.3.4") -> SimpleNamespace:
     return SimpleNamespace(
-        ssdp_location=f"https://{host}:443/desc",
+        ssdp_location=f"http://{host}:8080/desc",
         upnp={
             ssdp.ATTR_UPNP_FRIENDLY_NAME: "eisy Controller",
             ssdp.ATTR_UPNP_UDN: f"uuid:{_UUID}",
