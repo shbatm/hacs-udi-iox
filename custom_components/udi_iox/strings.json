@@ -305,6 +305,10 @@
         }
       }
     },
+    "programs_not_loaded": {
+      "title": "The eisy couldn't load some programs",
+      "description": "{title} couldn't load these programs, so their entities are unavailable:\n\n{programs}\n\nThis can happen when a program uses a device that was deleted. Open each program on the eisy, correct it and save it. This issue goes away when they load again."
+    },
     "programs_reload_required": {
       "title": "Programs changed on the controller; reload required",
       "fix_flow": {

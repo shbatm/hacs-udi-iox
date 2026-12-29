@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import timedelta
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import STATE_UNAVAILABLE, Platform
@@ -287,3 +288,62 @@ async def test_unload_cancels_a_waiting_refresh(
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     await _settle(hass)
     assert reads == []
+
+
+def _not_loaded(hass: HomeAssistant, entry) -> str | None:
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"programs_not_loaded.{entry.entry_id}"
+    )
+    return issue and issue.translation_placeholders["programs"]
+
+
+async def test_issue_lists_programs_that_did_not_load(
+    hass: HomeAssistant, eisy, init_integration, programs_changed, populated_controller
+) -> None:
+    assert _not_loaded(hass, init_integration) is None
+
+    eisy.programs[PROGRAM].loaded = eisy.programs["0002"].loaded = False
+    programs_changed()
+    await _settle(hass)
+    assert _not_loaded(hass, init_integration) == (
+        "- HA.switch/Movie Mode/actions\n- Lighting/Sunset Lights"
+    )
+
+    # An event can repair one, without a new read.
+    populated_controller.feed_event_frame(
+        '<Event seqnum="2"><control>_1</control><action>0</action><node></node>'
+        "<eventInfo><id>2</id><s>21</s></eventInfo></Event>"
+    )
+    assert _not_loaded(hass, init_integration) == "- Lighting/Sunset Lights"
+
+    # Nothing to correct once it is deleted.
+    del eisy.programs[PROGRAM]
+    programs_changed()
+    await _settle(hass)
+    assert _not_loaded(hass, init_integration) is None
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_issue_at_setup_and_unload(
+    hass: HomeAssistant,
+    populated_controller,
+    mock_config_entry,
+    enabled: bool,
+) -> None:
+    populated_controller._loaded.programs[PROGRAM].loaded = False
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={"enable_programs": enabled}
+    )
+    with (
+        patch(
+            "custom_components.udi_iox.Controller", return_value=populated_controller
+        ),
+        patch("pyisyox.Controller.connect", new=AsyncMock()),
+        patch("pyisyox.Controller.stop", new=AsyncMock()),
+        patch("custom_components.udi_iox.PLATFORMS", []),
+    ):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        assert (_not_loaded(hass, mock_config_entry) is not None) is enabled
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    assert _not_loaded(hass, mock_config_entry) is None

@@ -2,7 +2,8 @@
 
 Edited scenes and programs are read again, and their entities updated. When
 entities would have to be added, removed or renamed, or the read keeps
-failing, the Repair issue asks for a reload.
+failing, the Repair issue asks for a reload. A second issue lists the programs
+that the controller couldn't load.
 """
 
 from __future__ import annotations
@@ -14,8 +15,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
-from pyisyox import NodeLifecycleEvent
+from pyisyox import NodeLifecycleEvent, ProgramStatusEvent
 
 from .const import (
     COMMAND_ERRORS,
@@ -24,6 +26,7 @@ from .const import (
     CONF_SENSOR_STRING,
     DEFAULT_IGNORE_STRING,
     DEFAULT_SENSOR_STRING,
+    DOMAIN,
     LEGACY_ENABLE_PROGRAMS,
 )
 from .helpers import _categorize_all_programs, _categorize_groups
@@ -33,6 +36,8 @@ if TYPE_CHECKING:
     from .models import IsyConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+ISSUE_PROGRAMS_NOT_LOADED = "programs_not_loaded"
 
 #: One edit can send many events, so wait until they stop.
 SETTLE_SECONDS = 3
@@ -65,6 +70,10 @@ class PartialRefresh:
             self._unsubscribe.append(
                 isy_data.root.add_programs_changed_listener(self._on_programs_changed)
             )
+            self._unsubscribe.append(
+                isy_data.root.add_program_status_listener(self._on_program_status)
+            )
+            self._update_not_loaded_issue()
 
     @callback
     def stop(self) -> None:
@@ -73,6 +82,41 @@ class PartialRefresh:
             unsubscribe()
         self._unsubscribe.clear()
         self._cancel_timer()
+        ir.async_delete_issue(self._hass, DOMAIN, self._not_loaded_issue_id)
+
+    @property
+    def _not_loaded_issue_id(self) -> str:
+        return f"{ISSUE_PROGRAMS_NOT_LOADED}.{self._entry.entry_id}"
+
+    @callback
+    def _update_not_loaded_issue(self) -> None:
+        """List the programs with entities that the controller couldn't load."""
+        existing = self._isy_data.root.programs
+        programs = [
+            program
+            for program in self._isy_data.all_programs
+            if not program.loaded and program.address in existing
+        ]
+        if not programs:
+            ir.async_delete_issue(self._hass, DOMAIN, self._not_loaded_issue_id)
+            return
+        names = sorted({program.path or program.name for program in programs})
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            self._not_loaded_issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_PROGRAMS_NOT_LOADED,
+            translation_placeholders={
+                "title": self._entry.title,
+                "programs": "\n".join(f"- {name}" for name in names),
+            },
+        )
+
+    @callback
+    def _on_program_status(self, _event: ProgramStatusEvent) -> None:
+        self._update_not_loaded_issue()
 
     @callback
     def _cancel_timer(self) -> None:
@@ -152,3 +196,4 @@ class PartialRefresh:
         ):
             self._events.raise_reload_repair(programs=True)
         self._events.notify_refreshed(result.programs.changed)
+        self._update_not_loaded_issue()

@@ -144,6 +144,20 @@ class IsyData:
         }
 
     @property
+    def all_programs(self) -> list[Program]:
+        """Every program that an entity uses."""
+        return [
+            *self.program_devices,
+            *(
+                program
+                for entries in self.programs.values()
+                for _, status, actions in entries
+                for program in (status, actions)
+                if program is not None
+            ),
+        ]
+
+    @property
     def program_keys(self) -> set[tuple[str, ...]]:
         """What identifies the entities made from programs."""
         keys: set[tuple[str, ...]] = {
