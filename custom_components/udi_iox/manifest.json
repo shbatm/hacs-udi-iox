@@ -20,12 +20,12 @@
   "issue_tracker": "https://github.com/shbatm/hacs-udi-iox/issues",
   "loggers": ["pyisyox"],
   "quality_scale": "bronze",
-  "requirements": ["pyisyox==6.1.0"],
+  "requirements": ["pyisyox==6.2.0"],
   "ssdp": [
     {
       "deviceType": "urn:udi-com:device:X_IoX_Device:1",
       "manufacturer": "Universal Devices"
     }
   ],
-  "version": "2026.12.5"
+  "version": "2026.12.6"
 }

@@ -32,7 +32,6 @@ from .const import (
     CONF_NETWORK,
     CONF_SENSOR_STRING,
     DEFAULT_IGNORE_STRING,
-    DEFAULT_PROGRAM_STRING,
     DEFAULT_SENSOR_STRING,
     DOMAIN,
     LEGACY_ENABLE_PROGRAMS,
@@ -41,12 +40,12 @@ from .const import (
 )
 from .controller_events import IsyControllerEvents
 from .helpers import (
+    _categorize_all_programs,
     _categorize_nodes,
-    _categorize_program_devices,
-    _categorize_programs,
     _categorize_variables,
 )
 from .models import IsyConfigEntry, IsyData
+from .partial_refresh import PartialRefresh
 from .program_device import program_device_info
 from .services import async_setup_services
 from .util import _async_cleanup_registry_entries, _current_device_identifiers
@@ -110,15 +109,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     )
 
     if enable_programs and controller.programs:
-        _categorize_programs(
-            isy_data, controller.programs, ignore_identifier=ignore_identifier
-        )
-        _categorize_program_devices(
-            isy_data,
-            controller.programs,
-            program_prefix=DEFAULT_PROGRAM_STRING,
-            ignore_identifier=ignore_identifier,
-        )
+        _categorize_all_programs(isy_data, controller.programs, ignore_identifier)
         for program in isy_data.program_devices:
             isy_data.devices[f"program_{program.address}"] = program_device_info(
                 controller, program, host
@@ -144,6 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     # isy_data.controller_events — so the registry must exist first.
     isy_data.controller_events = IsyControllerEvents(hass, isy_data, entry.entry_id)
     entry.async_on_unload(isy_data.controller_events.stop)
+    entry.async_on_unload(PartialRefresh(hass, entry, isy_data).stop)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

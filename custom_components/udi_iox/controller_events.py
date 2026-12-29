@@ -18,7 +18,7 @@ is enough to matter.)
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from xml.etree import ElementTree as ET
 
 import homeassistant.helpers.device_registry as dr
@@ -45,6 +45,8 @@ from .const import _LOGGER, DOMAIN
 from .models import IsyData
 
 ISSUE_LIFECYCLE_RELOAD = "lifecycle_reload_required"
+#: Translation key of the same issue when programs changed.
+ISSUE_PROGRAMS_RELOAD = "programs_reload_required"
 
 #: Seconds to wait after a non-CONNECTED status before reporting entities
 #: unavailable. The eisy emits a heartbeat every 30 s and pyisyox flags a
@@ -136,6 +138,8 @@ class IsyControllerEvents:
         self._program_listeners: dict[str, list[ProgramEventCallback]] = {}
         # WS-status listeners — fan out the {connected: bool} signal
         # entities use for the silver entity-unavailable rule.
+        # Per-address: a scene or program was read again and differed.
+        self._refreshed_listeners: dict[str, list[Callable[[], None]]] = {}
         self._ws_status_listeners: list[WsStatusCallback] = []
         self._stream_status_listeners: list[StreamStatusCallback] = []
         self._system_update_listeners: list[SystemUpdateCallback] = []
@@ -309,6 +313,30 @@ class IsyControllerEvents:
         return _unsubscribe
 
     @callback
+    def subscribe_refreshed(
+        self, address: str, listener: Callable[[], None]
+    ) -> Callable[[], None]:
+        """Register a callback for a changed scene or program."""
+        listeners = self._refreshed_listeners.setdefault(address, [])
+        listeners.append(listener)
+
+        def _unsubscribe() -> None:
+            if listener in listeners:
+                listeners.remove(listener)
+
+        return _unsubscribe
+
+    @callback
+    def notify_refreshed(self, addresses: Iterable[str]) -> None:
+        """Update the entities of scenes or programs that were read again."""
+        for address in addresses:
+            for listener in tuple(self._refreshed_listeners.get(address, ())):
+                try:
+                    listener()
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("IoX refresh listener for %s raised", address)
+
+    @callback
     def subscribe_ws_status(self, listener: WsStatusCallback) -> Callable[[], None]:
         """Register a callback for WS connected/disconnected flips.
 
@@ -409,6 +437,7 @@ class IsyControllerEvents:
         self._lifecycle_listeners.clear()
         self._variable_listeners.clear()
         self._program_listeners.clear()
+        self._refreshed_listeners.clear()
         self._ws_status_listeners.clear()
         self._stream_status_listeners.clear()
         self._system_update_listeners.clear()
@@ -534,11 +563,13 @@ class IsyControllerEvents:
         verb = NodeLifecycleAction.label(event.raw_action)
 
         # The reload-required verbs invalidate the cached node registry
-        # (added/removed/renamed/enabled/revised/removed-from-scene). HA
-        # has no live-merge path for those, so surface a Repair card
-        # that lets the user trigger a reload at a safe moment.
-        if event.requires_reload and self.entry_id is not None:
-            self._raise_reload_repair(event, verb)
+        # (added/removed/renamed/enabled/revised). HA has no live-merge path
+        # for those, so surface a Repair card that lets the user trigger a
+        # reload at a safe moment. PartialRefresh handles changed scenes.
+        if event.requires_reload and not event.changes_scene:
+            self.raise_reload_repair(
+                verb.replace("_", " ").title(), event.node_address or "(controller)"
+            )
 
         for listener in tuple(self._lifecycle_listeners):
             try:
@@ -776,15 +807,17 @@ class IsyControllerEvents:
                 _LOGGER.exception("IoX ws-status listener raised")
 
     @callback
-    def _raise_reload_repair(self, event: NodeLifecycleEvent, verb: str) -> None:
-        """Create or refresh the lifecycle-reload Repair issue.
+    def raise_reload_repair(
+        self, verb: str = "", address: str = "", *, programs: bool = False
+    ) -> None:
+        """Create or update the Repair issue that asks for a reload.
 
-        Coalesces by entry_id: subsequent reload-required events while
-        the card is up overwrite the placeholders (most-recent verb +
-        address) rather than spawning duplicates. The card stays open
-        until the user submits the fix flow, which reloads the entry
-        and clears the issue.
+        There is one per entry: a later change replaces the text of the
+        first. It stays until the user submits the fix flow, which reloads
+        the entry.
         """
+        if self.entry_id is None:
+            return
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -792,9 +825,10 @@ class IsyControllerEvents:
             data={"entry_id": self.entry_id},
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
-            translation_key=ISSUE_LIFECYCLE_RELOAD,
-            translation_placeholders={
-                "verb": verb.replace("_", " ").title(),
-                "address": event.node_address or "(controller)",
-            },
+            translation_key=ISSUE_PROGRAMS_RELOAD
+            if programs
+            else ISSUE_LIFECYCLE_RELOAD,
+            translation_placeholders=(
+                None if programs else {"verb": verb, "address": address}
+            ),
         )

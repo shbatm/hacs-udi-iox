@@ -356,6 +356,12 @@ class _ISYSceneGroup(HAEntityGroup):
         super().__init__(entity)
         self._member_unique_ids = member_unique_ids
 
+    @callback
+    def set_members(self, member_unique_ids: list[str]) -> None:
+        """Follow a change of the scene's members."""
+        self._member_unique_ids = member_unique_ids
+        self._member_entity_ids = None
+
     @property
     def member_entity_ids(self) -> list[str]:
         """Member entity_ids, resolved + cached (registry-keyed)."""
@@ -379,7 +385,6 @@ class _ISYSceneGroup(HAEntityGroup):
         super().async_added_to_hass()
         entity = self._entity
         registry = er.async_get(entity.hass)
-        want = set(self._member_unique_ids)
 
         @callback
         def _handle_registry_updated(event: HassEvent[Any]) -> None:
@@ -390,7 +395,7 @@ class _ISYSceneGroup(HAEntityGroup):
                 relevant = (
                     entry is not None
                     and entry.platform == DOMAIN
-                    and entry.unique_id in want
+                    and entry.unique_id in self._member_unique_ids
                 )
             elif action == "remove":
                 relevant = (
@@ -434,10 +439,27 @@ class ISYGroupEntity(ISYEntity):
         runs (core binds it there), so do it in ``__init__``.
         """
         super().__init__(isy_data, node, device_info=device_info, unique_id=unique_id)
-        uuid = isy_data.uuid
-        member_unique_ids = [f"{uuid}_{address}" for address in node.member_addresses]
-        if member_unique_ids:
+        if member_unique_ids := self._member_unique_ids():
             self.group = _ISYSceneGroup(self, member_unique_ids)
+
+    def _member_unique_ids(self) -> list[str]:
+        uuid = self._isy_data.uuid
+        return [f"{uuid}_{address}" for address in self._node.member_addresses]
+
+    async def async_added_to_hass(self) -> None:
+        """Also follow changes to the scene itself."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._isy_data.controller_events.subscribe_refreshed(
+                self._node.address, self._on_refreshed
+            )
+        )
+
+    @callback
+    def _on_refreshed(self) -> None:
+        if isinstance(self.group, _ISYSceneGroup):
+            self.group.set_members(self._member_unique_ids())
+        self.async_write_ha_state()
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -731,6 +753,15 @@ class ISYProgramEntity(ISYEntity):
         self._attr_name = name
         self._actions = actions
 
+    @property
+    def available(self) -> bool:
+        """Unavailable when the controller couldn't load a program."""
+        return (
+            super().available
+            and self._node.loaded
+            and (self._actions is None or self._actions.loaded)
+        )
+
     async def async_added_to_hass(self) -> None:
         """Subscribe to status updates for the underlying program.
 
@@ -744,6 +775,13 @@ class ISYProgramEntity(ISYEntity):
         self.async_on_remove(
             events.subscribe_program(program.address, self._on_program_status)
         )
+        for source in (program, self._actions):
+            if source is not None:
+                self.async_on_remove(
+                    events.subscribe_refreshed(
+                        source.address, self.async_write_ha_state
+                    )
+                )
         self.async_on_remove(events.subscribe_ws_status(self._on_ws_status))
 
     @callback

@@ -130,6 +130,47 @@ class IsyData:
         return f"{self.uuid}_{node.address}"
 
     @property
+    def scene_kinds(self) -> dict[str, str]:
+        """The kind of entity each scene has, by address."""
+        return {
+            group.address: kind
+            for kind, groups in (
+                ("switch", self.groups),
+                ("sensor", self.group_sensors),
+                ("button", self.group_buttons),
+                ("light", self.group_lights),
+            )
+            for group in groups
+        }
+
+    @property
+    def all_programs(self) -> list[Program]:
+        """Every program that an entity uses."""
+        return [
+            *self.program_devices,
+            *(
+                program
+                for entries in self.programs.values()
+                for _, status, actions in entries
+                for program in (status, actions)
+                if program is not None
+            ),
+        ]
+
+    @property
+    def program_keys(self) -> set[tuple[str, ...]]:
+        """What identifies the entities made from programs."""
+        keys: set[tuple[str, ...]] = {
+            ("device", program.address) for program in self.program_devices
+        }
+        for platform, entries in self.programs.items():
+            for name, status, actions in entries:
+                keys.add(
+                    (platform, name, status.address, actions.address if actions else "")
+                )
+        return keys
+
+    @property
     def unique_ids(self) -> set[tuple[Platform, str]]:
         """Return all the unique ids for a config entry id."""
         current_unique_ids: set[tuple[Platform, str]] = {
