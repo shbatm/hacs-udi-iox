@@ -22,6 +22,7 @@ from pyisyox.schema.nodedef import Command
 
 from .const import (
     CONF_NETWORK,
+    EVENT_STREAM_UNIQUE_ID_SUFFIX,
     NODE_AUX_PROP_PLATFORMS,
     NODE_PARALLEL_PLATFORMS,
     NODE_PLATFORMS,
@@ -128,7 +129,8 @@ class IsyData:
     def unique_ids(self) -> set[tuple[Platform, str]]:
         """Return all the unique ids for a config entry id."""
         current_unique_ids: set[tuple[Platform, str]] = {
-            (Platform.BUTTON, f"{self.uuid}_query")
+            (Platform.BUTTON, f"{self.uuid}_query"),
+            (Platform.SENSOR, f"{self.uuid}_{EVENT_STREAM_UNIQUE_ID_SUFFIX}"),
         }
 
         # Structure and prefixes here must match what's added in __init__ and helpers

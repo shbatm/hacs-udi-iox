@@ -61,6 +61,8 @@ ProgramEventCallback = Callable[[ProgramStatusEvent], None]
 #: WS status callback. Receives the new connected flag (``True`` when the
 #: event stream is up, ``False`` for every other status).
 WsStatusCallback = Callable[[bool], None]
+#: Raw stream status callback, called on every change without a debounce.
+StreamStatusCallback = Callable[[], None]
 
 # Action codes carried inside a ``SystemEventControl.TRIGGER`` (``_1``)
 # frame. pyisyox 6.0.0a2 keeps these private to the dispatcher — we
@@ -116,6 +118,7 @@ class IsyControllerEvents:
         # WS-status listeners — fan out the {connected: bool} signal
         # entities use for the silver entity-unavailable rule.
         self._ws_status_listeners: list[WsStatusCallback] = []
+        self._stream_status_listeners: list[StreamStatusCallback] = []
         # Seed from the current WS status if the stream is already up
         # by the time we wire in; later status frames correct as needed.
         ws = controller.websocket
@@ -295,6 +298,25 @@ class IsyControllerEvents:
 
         return _unsubscribe
 
+    @callback
+    def subscribe_stream_status(
+        self, listener: StreamStatusCallback
+    ) -> Callable[[], None]:
+        """Register a callback for every raw stream status change."""
+        self._stream_status_listeners.append(listener)
+
+        def _unsubscribe() -> None:
+            if listener in self._stream_status_listeners:
+                self._stream_status_listeners.remove(listener)
+
+        return _unsubscribe
+
+    @property
+    def stream_status(self) -> EventStreamStatus | None:
+        """Raw stream status, or ``None`` without a WebSocket."""
+        ws = self.isy_data.root.websocket
+        return ws.status if ws is not None else None
+
     @property
     def ws_connected(self) -> bool:
         """Whether the event stream is currently up. Defaults ``True``
@@ -322,6 +344,7 @@ class IsyControllerEvents:
         self._variable_listeners.clear()
         self._program_listeners.clear()
         self._ws_status_listeners.clear()
+        self._stream_status_listeners.clear()
         if self._ws_disconnect_timer is not None:
             self._ws_disconnect_timer()
             self._ws_disconnect_timer = None
@@ -475,6 +498,12 @@ class IsyControllerEvents:
         ``RECONNECT_FAILED`` means the controller rejected the login and
         pyisyox stopped trying, so ask the user for new credentials.
         """
+        for listener in tuple(self._stream_status_listeners):
+            try:
+                listener()
+            except Exception:  # pylint: disable=broad-except
+                _LOGGER.exception("IoX stream-status listener raised")
+
         if status == EventStreamStatus.RECONNECT_FAILED:
             self._start_reauth()
 

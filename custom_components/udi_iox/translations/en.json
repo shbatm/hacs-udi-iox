@@ -81,6 +81,16 @@
       "program_status": { "name": "Status" }
     },
     "sensor": {
+      "event_stream": {
+        "name": "Event stream",
+        "state": {
+          "connected": "Connected",
+          "connecting": "Connecting",
+          "disconnected": "Disconnected",
+          "login_failed": "Login failed",
+          "syncing": "Syncing"
+        }
+      },
       "program_running": {
         "name": "Running",
         "state": {

@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
+import inspect
+from datetime import timedelta
+from unittest.mock import patch
+
 import pytest
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pyisyox import WebSocketEventStream
+from pyisyox.constants import EventStreamStatus
+from pyisyox.runtime import ws
 from pytest_homeassistant.common import (
     MockConfigEntry,
     SnapshotAssertion,
+    async_fire_time_changed,
     snapshot_platform,
 )
 
+from custom_components.udi_iox.const import DOMAIN
+from custom_components.udi_iox.controller_events import (
+    WS_UNAVAILABLE_DEBOUNCE_SECONDS,
+)
+from custom_components.udi_iox.sensor import EVENT_STREAM_STATES
 from tests.conftest import isy_data_for
 
 
@@ -364,3 +378,78 @@ async def test_aux_sensor_setup_exercises_uom_decode_branches(hass) -> None:
     collected: list = []
     await async_setup_entry(hass, entry, collected.extend)
     assert len(collected) >= 5
+
+
+# --- Event stream status -----------------------------------------------
+
+
+def _set_stream_status(entry: MockConfigEntry, status: EventStreamStatus) -> None:
+    """Report ``status`` from a real stream object."""
+    controller = entry.runtime_data.root
+    if controller.websocket is None:
+        controller._ws = WebSocketEventStream(
+            controller._client, controller._dispatcher
+        )
+        controller.add_status_listener(
+            entry.runtime_data.controller_events._on_ws_status
+        )
+    controller.websocket._notify(status)
+
+
+async def test_event_stream_sensor_follows_status(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The sensor shows each change at once, also while other entities
+    still wait for the unavailable debounce."""
+    uuid = init_integration.runtime_data.uuid
+    entity_id = entity_registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{uuid}_event_stream"
+    )
+    assert entity_id is not None
+
+    for status, state in (
+        (EventStreamStatus.CONNECTED, "connected"),
+        (EventStreamStatus.LOST_CONNECTION, "disconnected"),
+        (EventStreamStatus.RECONNECTING, "connecting"),
+        (EventStreamStatus.INITIALIZING, "connecting"),
+        (EventStreamStatus.SYNCING, "syncing"),
+    ):
+        _set_stream_status(init_integration, status)
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == state
+
+
+async def test_event_stream_sensor_stays_available(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """It reports a rejected login while every other entity is unavailable."""
+    data = init_integration.runtime_data
+    entity_id = entity_registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{data.uuid}_event_stream"
+    )
+    with patch.object(MockConfigEntry, "async_start_reauth"):
+        _set_stream_status(init_integration, EventStreamStatus.RECONNECT_FAILED)
+    async_fire_time_changed(
+        hass, dt_util.utcnow() + timedelta(seconds=WS_UNAVAILABLE_DEBOUNCE_SECONDS + 1)
+    )
+    await hass.async_block_till_done()
+
+    states = {state.entity_id: state.state for state in hass.states.async_all("sensor")}
+    assert states.pop(entity_id) == "login_failed"
+    assert states
+    assert set(states.values()) == {"unavailable"}
+
+
+def test_event_stream_states_cover_reported_statuses() -> None:
+    """Every status the stream reports has a state."""
+    source = inspect.getsource(ws)
+    reported = {
+        status
+        for status in EventStreamStatus
+        if f"EventStreamStatus.{status.name}" in source
+    }
+    assert reported <= set(EVENT_STREAM_STATES)
