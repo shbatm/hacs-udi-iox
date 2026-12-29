@@ -36,12 +36,14 @@ from pyisyox import AuthError, ClientError, Controller, PortalAuth
 from .const import (
     CONF_ENABLE_NETWORKING,
     CONF_ENABLE_PROGRAMS,
+    CONF_ENABLE_UPGRADE,
     CONF_ENABLE_VARIABLES,
     CONF_IGNORE_STRING,
     CONF_RESTORE_LIGHT_STATE,
     CONF_SENSOR_STRING,
     DEFAULT_ENABLE_NETWORKING,
     DEFAULT_ENABLE_PROGRAMS,
+    DEFAULT_ENABLE_UPGRADE,
     DEFAULT_ENABLE_VARIABLES,
     DEFAULT_IGNORE_STRING,
     DEFAULT_RESTORE_LIGHT_STATE,
@@ -109,6 +111,10 @@ def _options_schema(options: Mapping[str, Any]) -> probatio.Schema:
             probatio.Required(
                 CONF_ENABLE_NETWORKING,
                 default=options.get(CONF_ENABLE_NETWORKING, DEFAULT_ENABLE_NETWORKING),
+            ): bool,
+            probatio.Required(
+                CONF_ENABLE_UPGRADE,
+                default=options.get(CONF_ENABLE_UPGRADE, DEFAULT_ENABLE_UPGRADE),
             ): bool,
         }
     )

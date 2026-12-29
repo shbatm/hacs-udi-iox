@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
+from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pyisyox import (
+    AuthError,
+    ClientError,
     Controller,
     Event,
     HTTPError,
@@ -22,11 +29,16 @@ from pyisyox.testing import fire_event, make_package_record
 from pytest_homeassistant.common import (
     MockConfigEntry,
     SnapshotAssertion,
+    async_fire_time_changed,
     snapshot_platform,
 )
 from pytest_homeassistant.typing import WebSocketGenerator
 
-from custom_components.udi_iox.const import DOMAIN
+from custom_components.udi_iox.const import CONF_ENABLE_UPGRADE, DOMAIN
+from custom_components.udi_iox.controller_events import (
+    UPGRADE_FINISH_TIMEOUT,
+    UPGRADE_START_TIMEOUT,
+)
 
 IOX_NOTES = """ISY Service for Universal Devices Running on X (IoX)<br />
 <strong>Release notes for: 6.1.2_33 12/22/2026</strong><br />
@@ -282,3 +294,126 @@ async def test_unload_cancels_package_refresh(
         events.stop()
         await hass.async_block_till_done()
     assert task.cancelled() or task.done()
+
+
+# --- installing ---------------------------------------------------------
+
+
+@pytest.fixture
+def can_install() -> bool:
+    return True
+
+
+@pytest.fixture
+def mock_config_entry(mock_config_entry, can_install, request) -> MockConfigEntry:
+    """Turn the option on for tests that install."""
+    if "install" in request.node.name:
+        object.__setattr__(
+            mock_config_entry,
+            "options",
+            {**mock_config_entry.options, CONF_ENABLE_UPGRADE: can_install},
+        )
+    return mock_config_entry
+
+
+async def _install(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await hass.services.async_call(
+        "update",
+        "install",
+        {"entity_id": _update(hass, entry).entity_id},
+        blocking=True,
+    )
+
+
+@pytest.mark.parametrize("can_install", [True, False])
+async def test_install_is_opt_in(
+    hass: HomeAssistant, init_integration: MockConfigEntry, can_install: bool
+) -> None:
+    features = _update(hass, init_integration).attributes["supported_features"]
+    assert bool(features & UpdateEntityFeature.INSTALL) is can_install
+
+
+async def test_install_shows_progress_until_the_controller_reports(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    with (
+        patch.object(Controller, "upgrade_system", AsyncMock()) as upgrade,
+        patch.object(Controller, "reboot", AsyncMock()) as reboot,
+        patch.object(Controller, "refresh_packages", AsyncMock(return_value={})),
+    ):
+        await _install(hass, init_integration)
+        upgrade.assert_awaited_once_with()
+        assert _update(hass, init_integration).attributes["in_progress"] is True
+
+        _upgrade_event(init_integration, SystemUpgradeAction.REBOOT_REQUIRED)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        reboot.assert_not_called()
+    assert _update(hass, init_integration).attributes["in_progress"] is False
+
+
+@pytest.mark.parametrize(
+    ("action", "message"),
+    [
+        (SystemUpgradeAction.ACTIVE, "already in progress"),
+        (SystemUpgradeAction.REBOOT_REQUIRED, "Reboot the eisy"),
+    ],
+)
+async def test_install_refused_by_state(
+    hass: HomeAssistant, init_integration: MockConfigEntry, action: str, message: str
+) -> None:
+    with (
+        patch.object(Controller, "refresh_packages", AsyncMock(return_value={})),
+        patch.object(Controller, "upgrade_system", AsyncMock()) as upgrade,
+    ):
+        _upgrade_event(init_integration, action)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        with pytest.raises(HomeAssistantError, match=message):
+            await _install(hass, init_integration)
+        upgrade.assert_not_called()
+        init_integration.runtime_data.controller_events.stop()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ClientError("refused"),
+        AuthError("rejected"),
+        aiohttp.ClientError(),
+        TimeoutError(),
+    ],
+)
+async def test_install_failure_is_reported(
+    hass: HomeAssistant, init_integration: MockConfigEntry, error: Exception
+) -> None:
+    with (
+        patch.object(Controller, "upgrade_system", AsyncMock(side_effect=error)),
+        pytest.raises(HomeAssistantError, match="Unable to start the upgrade"),
+    ):
+        await _install(hass, init_integration)
+    assert _update(hass, init_integration).attributes["in_progress"] is False
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "limit"),
+    [(False, UPGRADE_START_TIMEOUT), (True, UPGRADE_FINISH_TIMEOUT)],
+)
+async def test_install_without_a_result_stops_showing_progress(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    confirmed: bool,
+    limit: int,
+) -> None:
+    with (
+        patch.object(Controller, "upgrade_system", AsyncMock()),
+        patch.object(Controller, "refresh_packages", AsyncMock(return_value={})),
+    ):
+        await _install(hass, init_integration)
+        if confirmed:
+            _upgrade_event(init_integration, SystemUpgradeAction.ACTIVE)
+        for seconds, in_progress in ((limit - 10, True), (limit + 10, False)):
+            async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+            await hass.async_block_till_done(wait_background_tasks=True)
+            attributes = _update(hass, init_integration).attributes
+            assert attributes["in_progress"] is in_progress
+    assert "hasn't reported the result" in caplog.text

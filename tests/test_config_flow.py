@@ -749,6 +749,7 @@ async def test_options_flow(hass) -> None:
     from custom_components.udi_iox.const import (
         CONF_ENABLE_NETWORKING,
         CONF_ENABLE_PROGRAMS,
+        CONF_ENABLE_UPGRADE,
         CONF_ENABLE_VARIABLES,
         CONF_IGNORE_STRING,
         CONF_RESTORE_LIGHT_STATE,
@@ -771,6 +772,7 @@ async def test_options_flow(hass) -> None:
         CONF_ENABLE_VARIABLES: False,
         CONF_ENABLE_PROGRAMS: True,
         CONF_ENABLE_NETWORKING: True,
+        CONF_ENABLE_UPGRADE: True,
     }
     result = await hass.config_entries.options.async_configure(
         form["flow_id"], submitted
@@ -791,6 +793,7 @@ async def test_options_flow_reloads_on_change(
         "enable_variables": True,
         "enable_programs": True,
         "enable_networking": False,
+        "enable_upgrade": False,
     }
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id="opt-uuid", data=_build_user_input(), options=options

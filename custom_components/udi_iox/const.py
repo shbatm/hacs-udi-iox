@@ -70,6 +70,7 @@ DOMAIN = "udi_iox"
 MANUFACTURER = "Universal Devices, Inc"
 
 CONF_ENABLE_NETWORKING = "enable_networking"
+CONF_ENABLE_UPGRADE = "enable_upgrade"
 CONF_ENABLE_PROGRAMS = "enable_programs"
 CONF_ENABLE_VARIABLES = "enable_variables"
 CONF_IGNORE_STRING = "ignore_string"
@@ -89,6 +90,7 @@ DEFAULT_PROGRAM_STRING = "HA."
 DEFAULT_ENABLE_VARIABLES = True
 DEFAULT_ENABLE_PROGRAMS = True
 DEFAULT_ENABLE_NETWORKING = False
+DEFAULT_ENABLE_UPGRADE = False
 
 KEY_ACTIONS = "actions"
 KEY_STATUS = "status"

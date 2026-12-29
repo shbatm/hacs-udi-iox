@@ -4,18 +4,25 @@ from __future__ import annotations
 
 import html
 import re
+from typing import Any
 
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
     UpdateEntityFeature,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyisyox import PackageRecord, SystemUpgradeAction
+from pyisyox import AuthError, ClientError, PackageRecord, SystemUpgradeAction
 from pyisyox.client import IOX_PACKAGE
 
-from .const import SYSTEM_UPDATE_UNIQUE_ID_SUFFIX
+from .const import (
+    CONF_ENABLE_UPGRADE,
+    DEFAULT_ENABLE_UPGRADE,
+    SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
+)
 from .entity import ISYSystemEntity
 from .models import IsyConfigEntry, IsyData
 
@@ -44,7 +51,16 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the IoX update entity."""
-    async_add_entities([ISYSystemUpdateEntity(entry.runtime_data)])
+    async_add_entities(
+        [
+            ISYSystemUpdateEntity(
+                entry.runtime_data,
+                can_install=entry.options.get(
+                    CONF_ENABLE_UPGRADE, DEFAULT_ENABLE_UPGRADE
+                ),
+            )
+        ]
+    )
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -105,9 +121,14 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
     )
     _attr_title = "IoX"
 
-    def __init__(self, isy_data: IsyData) -> None:
-        """Initialize the update entity."""
+    def __init__(self, isy_data: IsyData, *, can_install: bool = False) -> None:
+        """Initialize the update entity.
+
+        ``can_install`` is an option the user has to turn on.
+        """
         super().__init__(isy_data, SYSTEM_UPDATE_UNIQUE_ID_SUFFIX)
+        if can_install:
+            self._attr_supported_features |= UpdateEntityFeature.INSTALL
         self._update_attrs()
 
     @property
@@ -118,13 +139,19 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
             key=lambda package: (package.name != IOX_PACKAGE, package.name),
         )
 
+    @property
+    def in_progress(self) -> bool:
+        """Whether the controller is upgrading.
+
+        Read live, because Home Assistant resets ``_attr_in_progress`` when
+        ``async_install`` returns, long before the upgrade is done.
+        """
+        action = self._isy_data.controller_events.upgrade_action
+        return action == SystemUpgradeAction.ACTIVE
+
     @callback
     def _update_attrs(self) -> None:
         packages = self._isy_data.root.packages
-        self._attr_in_progress = (
-            self._isy_data.controller_events.upgrade_action
-            == SystemUpgradeAction.ACTIVE
-        )
         self._attr_release_summary = None
         if (iox := packages.get(IOX_PACKAGE)) is None:
             self._attr_installed_version = None
@@ -152,6 +179,26 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
         """The controller already decided; ``6.1.2_33`` can't be compared here."""
         return latest_version != installed_version
+
+    async def async_install(
+        self, version: str | None, backup: bool, **kwargs: Any
+    ) -> None:
+        """Start the upgrade. Never reboots; the user decides when to.
+
+        Home Assistant itself refuses this while ``in_progress`` is on.
+        """
+        events = self._isy_data.controller_events
+        if events.upgrade_action == SystemUpgradeAction.REBOOT_REQUIRED:
+            raise HomeAssistantError(
+                "Reboot the eisy to finish the previous upgrade first"
+            )
+        try:
+            await self._isy_data.root.upgrade_system()
+        except (AiohttpClientError, AuthError, ClientError, TimeoutError) as err:
+            raise HomeAssistantError(
+                f"Unable to start the upgrade on the eisy: {err}"
+            ) from err
+        events.upgrade_requested()
 
     async def async_release_notes(self) -> str | None:
         """Notes of every package that would be upgraded."""

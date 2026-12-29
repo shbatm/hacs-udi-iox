@@ -39,7 +39,8 @@
           "restore_light_state": "Restore Light Brightness",
           "enable_variables": "Enable adding variables entities",
           "enable_programs": "Enable adding program entities",
-          "enable_networking": "Enable adding network resource entities"
+          "enable_networking": "Enable adding network resource entities",
+          "enable_upgrade": "Allow installing eisy upgrades from Home Assistant"
         },
         "data_description": {
           "sensor_string": "A node whose IoX name contains this exact string is forced to a sensor/binary sensor and the marker is stripped from the HA device and entity name. Use a distinctive bracketed marker that won't occur in a normal device name.",
@@ -47,7 +48,8 @@
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
           "enable_programs": "Disable to skip loading program entities.",
-          "enable_networking": "Disable to skip loading network resource entities."
+          "enable_networking": "Disable to skip loading network resource entities.",
+          "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }
       }
     },
@@ -174,7 +176,8 @@
           "restore_light_state": "Restore Light Brightness",
           "enable_variables": "Enable adding variables entities",
           "enable_programs": "Enable adding program entities",
-          "enable_networking": "Enable adding network resource entities"
+          "enable_networking": "Enable adding network resource entities",
+          "enable_upgrade": "Allow installing eisy upgrades from Home Assistant"
         },
         "data_description": {
           "sensor_string": "A node whose IoX name contains this exact string is forced to a sensor/binary sensor and the marker is stripped from the HA device and entity name. Use a distinctive bracketed marker that won't occur in a normal device name.",
@@ -182,7 +185,8 @@
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
           "enable_programs": "Disable to skip loading program entities.",
-          "enable_networking": "Disable to skip loading network resource entities."
+          "enable_networking": "Disable to skip loading network resource entities.",
+          "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }
       }
     }

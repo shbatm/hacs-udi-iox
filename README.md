@@ -89,6 +89,7 @@ All of these are revisitable at any time via **Settings → Devices & Services �
 | **Enable adding variables entities** (`enable_variables`) | on | When **off**, IoX variables (Integer + State) are not exposed as `number` entities. Turn off if you have many variables and only use them inside IoX programs (faster startup). |
 | **Enable adding program entities** (`enable_programs`) | on | When **off**, IoX programs are not exposed as switches / covers / locks / etc. Turn off if you don't drive IoX programs from HA. |
 | **Enable adding network resource entities** (`enable_networking`) | off | When **on**, IoX network resources (HTTP / TCP / UDP triggers configured under Network → Network Resources in the admin UI) are surfaced as buttons. |
+| **Allow installing eisy upgrades from Home Assistant** (`enable_upgrade`) | off | When **on**, the firmware update entity gets an install button. See [Updates](#updates). |
 
 ### Changing the URL or credentials
 
@@ -106,7 +107,9 @@ The eisy device has a diagnostic **Event stream** sensor that shows the live con
 
 The eisy device has a **Firmware** update entity. One upgrade on the eisy installs every package, so there is one entity: it shows the IoX version and mentions the other packages, such as eisy-ui. Its release notes cover every version you don't have yet. A **Reboot required** sensor turns on when an upgrade needs a reboot to finish.
 
-Home Assistant doesn't install the upgrade. Start it from the eisy's own **Upgrade Packages** page. The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
+By default you start the upgrade from the eisy's own **Upgrade Packages** page. To start it from the update entity instead, turn on **Allow installing eisy upgrades from Home Assistant** in the options. Back up the eisy first: one upgrade installs every package, and automations that install updates can start it too. Home Assistant never reboots the eisy by itself.
+
+The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
 
 ## Automations on button presses
 

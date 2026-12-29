@@ -58,6 +58,11 @@ WS_UNAVAILABLE_DEBOUNCE_SECONDS = 90
 #: after a boot the controller can still answer requests with errors.
 PACKAGES_REFRESH_DELAYS = (0, 60, 300)
 
+#: Seconds to show a requested upgrade as in progress before the controller
+#: confirms it, and a confirmed one before it reports a result.
+UPGRADE_START_TIMEOUT = 5 * 60
+UPGRADE_FINISH_TIMEOUT = 60 * 60
+
 #: Per-property callback. Receives the raw ``Event`` from pyisyox.
 NodeEventCallback = Callable[[Event], None]
 #: Per-lifecycle callback. Receives the ``NodeLifecycleEvent``.
@@ -138,6 +143,7 @@ class IsyControllerEvents:
         self._upgrade_action: str | None = None
         self._replayed_upgrade_action: str | None = None
         self._was_live = False
+        self._upgrade_timer: Callable[[], None] | None = None
         self._packages_task: asyncio.Task[None] | None = None
         # Seed from the current WS status if the stream is already up
         # by the time we wire in; later status frames correct as needed.
@@ -384,6 +390,7 @@ class IsyControllerEvents:
         self._ws_status_listeners.clear()
         self._stream_status_listeners.clear()
         self._system_update_listeners.clear()
+        self._cancel_upgrade_timer()
         if self._packages_task is not None:
             self._packages_task.cancel()
             self._packages_task = None
@@ -603,8 +610,7 @@ class IsyControllerEvents:
             if self.stream_status == EventStreamStatus.INITIALIZING:
                 self._replayed_upgrade_action = None
             return
-        self._upgrade_action = self._replayed_upgrade_action
-        self._fan_out_system_update()
+        self._set_upgrade_action(self._replayed_upgrade_action)
         # The package list was loaded during setup. After a reconnect the
         # controller may have been upgraded or rebooted.
         if self._was_live or not self.isy_data.root.packages:
@@ -617,10 +623,43 @@ class IsyControllerEvents:
         self._replayed_upgrade_action = action
         if not self._stream_live:
             return
-        self._upgrade_action = action
-        self._fan_out_system_update()
+        self._set_upgrade_action(action)
         if action != SystemUpgradeAction.ACTIVE:
             self._refresh_packages()
+
+    @callback
+    def upgrade_requested(self) -> None:
+        """Show an upgrade as in progress until the controller reports it."""
+        self._set_upgrade_action(SystemUpgradeAction.ACTIVE, UPGRADE_START_TIMEOUT)
+
+    @callback
+    def _set_upgrade_action(
+        self, action: str | None, timeout: int = UPGRADE_FINISH_TIMEOUT
+    ) -> None:
+        self._upgrade_action = action
+        self._cancel_upgrade_timer()
+        if action == SystemUpgradeAction.ACTIVE:
+            self._upgrade_timer = async_call_later(
+                self.hass, timeout, self._on_upgrade_timeout
+            )
+        self._fan_out_system_update()
+
+    @callback
+    def _cancel_upgrade_timer(self) -> None:
+        if self._upgrade_timer is not None:
+            self._upgrade_timer()
+            self._upgrade_timer = None
+
+    @callback
+    def _on_upgrade_timeout(self, _now: object) -> None:
+        """Stop showing an upgrade the controller went quiet about."""
+        self._upgrade_timer = None
+        self._upgrade_action = None
+        _LOGGER.warning(
+            "The eisy hasn't reported the result of its upgrade; check it in eisy-ui"
+        )
+        self._fan_out_system_update()
+        self._refresh_packages()
 
     @callback
     def _refresh_packages(self) -> None:
