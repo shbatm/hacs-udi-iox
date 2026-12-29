@@ -181,7 +181,9 @@ class PartialRefresh:
         before, after = self._isy_data.scene_kinds, fresh.scene_kinds
         for address, kind in before.items():
             if after.get(address, kind) != kind:
-                self._events.raise_reload_repair("Scene type changed", address)
+                self._events.raise_reload_repair(
+                    "Scene type changed", groups[address].name
+                )
                 break
         self._events.notify_refreshed(result.groups.changed)
 

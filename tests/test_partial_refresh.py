@@ -155,7 +155,7 @@ async def test_scene_that_becomes_a_light_needs_a_reload(
     assert issue is not None
     assert issue.translation_placeholders == {
         "verb": "Scene type changed",
-        "address": SCENE,
+        "address": "Living Room Scene",
     }
 
 
