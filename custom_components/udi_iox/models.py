@@ -30,6 +30,7 @@ from .const import (
     REBOOT_REQUIRED_UNIQUE_ID_SUFFIX,
     REBOOT_UNIQUE_ID_SUFFIX,
     ROOT_NODE_PLATFORMS,
+    SAFE_MODE_UNIQUE_ID_SUFFIX,
     SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
     VARIABLE_PLATFORMS,
 )
@@ -139,6 +140,7 @@ class IsyData:
                 Platform.BINARY_SENSOR,
                 f"{self.uuid}_{REBOOT_REQUIRED_UNIQUE_ID_SUFFIX}",
             ),
+            (Platform.BINARY_SENSOR, f"{self.uuid}_{SAFE_MODE_UNIQUE_ID_SUFFIX}"),
             (Platform.UPDATE, f"{self.uuid}_{SYSTEM_UPDATE_UNIQUE_ID_SUFFIX}"),
         }
 

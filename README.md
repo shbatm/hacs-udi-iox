@@ -108,6 +108,8 @@ The eisy device has a **Firmware** update entity. One upgrade on the eisy instal
 
 The **Reboot** button restarts the whole eisy, which takes a minute or two. It is disabled by default; enable it on the eisy's device page. It refuses to reboot during an upgrade. **Don't restart Home Assistant between an upgrade and the reboot:** the eisy can refuse new logins until it has rebooted, so Home Assistant couldn't connect to it again.
 
+A **Safe mode** sensor turns on when IoX reports that it is in safe mode.
+
 Home Assistant doesn't install the upgrade. Start it from the eisy's own **Upgrade Packages** page. The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
 
 ## Automations on button presses

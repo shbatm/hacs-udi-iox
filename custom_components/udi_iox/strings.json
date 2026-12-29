@@ -79,7 +79,8 @@
   "entity": {
     "binary_sensor": {
       "program_status": { "name": "Status" },
-      "reboot_required": { "name": "Reboot required" }
+      "reboot_required": { "name": "Reboot required" },
+      "safe_mode": { "name": "Safe mode" }
     },
     "sensor": {
       "event_stream": {
