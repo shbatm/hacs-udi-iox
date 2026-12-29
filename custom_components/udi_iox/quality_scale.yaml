@@ -29,7 +29,11 @@ rules:
     comment: |
       Full UI config flow with reauth and SSDP / DHCP discovery; option
       flow for the per-platform enable toggles and naming strings.
-  config-flow-test-coverage: done
+  config-flow-test-coverage:
+    status: done
+    comment: |
+      100 %. Every error test also fixes the problem and finishes the
+      flow (user, reauth, reconfigure).
   dependency-transparency:
     status: done
     comment: pyisyox is the only requirement, published on PyPI.
@@ -38,6 +42,14 @@ rules:
     comment: |
       Every service is described in services.yaml and strings.json
       ("services" section).
+  docs-triggers:
+    status: exempt
+    comment: |
+      No trigger platform. The device triggers are documented in the
+      README under "Automations on button presses".
+  docs-conditions:
+    status: exempt
+    comment: The integration has no conditions.
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done
@@ -72,8 +84,9 @@ rules:
   action-exceptions:
     status: done
     comment: |
-      Services wrap NodeCommandError / connection failures in
-      HomeAssistantError (services.py).
+      Entities and services turn every error in COMMAND_ERRORS (refused,
+      HTTP error, login, connection, timeout) into HomeAssistantError.
+      Bad service input raises ServiceValidationError.
   config-entry-unloading:
     status: done
     comment: async_unload_entry stops the controller and unloads platforms.
@@ -98,7 +111,7 @@ rules:
   log-when-unavailable:
     status: done
     comment: |
-      WARN once when the 90 s debounce fires, INFO on reconnect;
+      INFO once when the 90 s debounce fires and INFO on reconnect;
       transient blips DEBUG-only.
   parallel-updates:
     status: done
@@ -111,7 +124,7 @@ rules:
     comment: config_flow implements async_step_reauth / async_step_reauth_confirm.
   test-coverage:
     status: done
-    comment: 98 % overall (372 tests); every platform module ≥95 %.
+    comment: 98 % overall; every module ≥95 %.
 
   # Gold
   devices: done

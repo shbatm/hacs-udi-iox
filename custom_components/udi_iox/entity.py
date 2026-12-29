@@ -17,7 +17,6 @@ from pyisyox import (
     Folder,
     Group,
     Node,
-    NodeCommandError,
     NodeLifecycleAction,
     NodeLifecycleEvent,
     NodePropertyValue,
@@ -32,7 +31,7 @@ from pyisyox.constants import (
 from pyisyox.schema.editor import EditorRange
 from pyisyox.schema.nodedef import NodeDef
 
-from .const import DOMAIN
+from .const import COMMAND_ERRORS, DOMAIN
 from .editor_classification import range_for_control
 
 if TYPE_CHECKING:
@@ -452,7 +451,12 @@ class ISYGroupEntity(ISYEntity):
         groups; ``Group.rename`` posts ``nodeType: "group"`` so the
         server dispatches through the scene registry.
         """
-        await self._node.rename(name)
+        try:
+            await self._node.rename(name)
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(
+                f"Unable to rename {self._node.address}: {err}"
+            ) from err
 
 
 class ISYNodeEntity(ISYEntity):
@@ -634,7 +638,7 @@ class ISYNodeEntity(ISYEntity):
         self._validate_command(cmd_id)
         try:
             await self._node.send_command(cmd_id)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {cmd_id} to {self._node.address}: {err}"
             ) from err
@@ -652,7 +656,7 @@ class ISYNodeEntity(ISYEntity):
         params = (value,) if value is not None else ()
         try:
             await self._node.send_command(command, *params)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {command} to {self._node.address}: {err}"
             ) from err
@@ -665,7 +669,7 @@ class ISYNodeEntity(ISYEntity):
         """
         try:
             return await self._node.get_zwave_parameter(parameter)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(str(err)) from err
 
     async def async_set_zwave_parameter(
@@ -676,13 +680,18 @@ class ISYNodeEntity(ISYEntity):
         which is why CONFIG auto-fan-out is suppressed on Z-Wave."""
         try:
             await self._node.set_zwave_parameter(parameter, value, size)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(str(err)) from err
 
     async def async_rename_node(self, name: str) -> None:
         """Rename the node; controller emits ``NN`` lifecycle which
         triggers the reload-required Repair card."""
-        await self._node.rename(name)
+        try:
+            await self._node.rename(name)
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(
+                f"Unable to rename {self._node.address}: {err}"
+            ) from err
 
     def _editor_range_for(self, control: str) -> EditorRange | None:
         """Write-side editor range for ``control``; ``None`` if unresolved.

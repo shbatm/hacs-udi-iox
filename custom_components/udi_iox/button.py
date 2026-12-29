@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import ClassVar
 
-from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
@@ -13,13 +12,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyisyox import (
-    AuthError,
-    ClientError,
     Controller,
     Group,
     NetworkResource,
     Node,
-    NodeCommandError,
     NodeLifecycleAction,
     NodeLifecycleEvent,
     Program,
@@ -27,7 +23,12 @@ from pyisyox import (
 )
 from pyisyox.constants import CMD_ON, TAG_ENABLED, Protocol
 
-from .const import CONF_NETWORK, DOMAIN, REBOOT_UNIQUE_ID_SUFFIX
+from .const import (
+    COMMAND_ERRORS,
+    CONF_NETWORK,
+    DOMAIN,
+    REBOOT_UNIQUE_ID_SUFFIX,
+)
 from .entity import (
     ISYGroupEntity,
     ISYSystemEntity,
@@ -274,7 +275,7 @@ class ISYNodeQueryButtonEntity(ISYNodeButtonEntity):
             target = self._node.address
             try:
                 await self._node.send_command("QUERY")
-            except NodeCommandError as err:
+            except COMMAND_ERRORS as err:
                 raise HomeAssistantError(
                     f"Unable to query node {target}: {err}"
                 ) from err
@@ -291,7 +292,7 @@ class ISYNodeBeepButtonEntity(ISYNodeButtonEntity):
         """Press the button."""
         try:
             await self._node.send_command("BEEP")
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to beep node {self._node.address}: {err}"
             ) from err
@@ -335,7 +336,7 @@ class ISYNodeCommandButtonEntity(ISYNodeButtonEntity):
         """Press the button — send the verb with no arguments."""
         try:
             await self._node.send_command(self._command_id)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {self._command_id} to {self._node.address}: {err}"
             ) from err
@@ -377,7 +378,7 @@ class ISYGroupButtonEntity(ISYGroupEntity, ButtonEntity):
         """Activate the scene (broadcast its On command to all members)."""
         try:
             await self._node.send_command(CMD_ON)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to activate scene {self._node.address}: {err}"
             ) from err
@@ -495,5 +496,5 @@ class ISYRebootButtonEntity(ISYSystemEntity, ButtonEntity):
             )
         try:
             await self._isy_data.root.reboot()
-        except (AiohttpClientError, AuthError, ClientError, TimeoutError) as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(f"Unable to reboot the eisy: {err}") from err

@@ -6,7 +6,6 @@ import html
 import re
 from typing import Any
 
-from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
@@ -15,10 +14,11 @@ from homeassistant.components.update import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyisyox import AuthError, ClientError, PackageRecord, SystemUpgradeAction
+from pyisyox import PackageRecord, SystemUpgradeAction
 from pyisyox.client import IOX_PACKAGE
 
 from .const import (
+    COMMAND_ERRORS,
     CONF_ENABLE_UPGRADE,
     DEFAULT_ENABLE_UPGRADE,
     SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
@@ -204,7 +204,7 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
             )
         try:
             await self._isy_data.root.upgrade_system()
-        except (AiohttpClientError, AuthError, ClientError, TimeoutError) as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to start the upgrade on the eisy: {err}"
             ) from err

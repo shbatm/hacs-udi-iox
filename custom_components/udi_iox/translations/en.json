@@ -9,6 +9,12 @@
           "password": "Universal Devices portal password",
           "verify_ssl": "Verify SSL certificate (uncheck for self-signed cert)"
         },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "host": "The full address of your eisy, including https:// and the port, usually 443.",
+          "password": "The password of your my.isy.io account. It isn't the eisy's admin password.",
+          "verify_ssl": "Leave this off unless you installed a trusted certificate on the eisy."
+        },
         "description": "Host must be a full URL, e.g., {sample_ip}\n\nSign in with your Universal Devices portal account.",
         "title": "Connect to your eisy"
       },
@@ -18,6 +24,10 @@
         "data": {
           "username": "Universal Devices portal email",
           "password": "Universal Devices portal password"
+        },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "password": "The password of your my.isy.io account. It isn't the eisy's admin password."
         }
       },
       "reconfigure": {
@@ -28,6 +38,12 @@
           "host": "URL",
           "password": "Universal Devices portal password",
           "verify_ssl": "Verify SSL certificate (uncheck for self-signed cert)"
+        },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "host": "The full address of your eisy, including https:// and the port, usually 443.",
+          "password": "Only needed if it changed. The password of your my.isy.io account. It isn't the eisy's admin password.",
+          "verify_ssl": "Leave this off unless you installed a trusted certificate on the eisy."
         }
       },
       "options": {

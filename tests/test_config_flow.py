@@ -57,6 +57,43 @@ def _patch_validate(uuid: str = "test-uuid", **kwargs):
     )
 
 
+OPTIONS = {
+    "ignore_string": "{IGNORE ME}",
+    "sensor_string": "sensor",
+    "restore_light_state": False,
+    "enable_variables": True,
+    "enable_programs": True,
+    "enable_networking": False,
+}
+
+
+def _patch_setup():
+    return patch(
+        "custom_components.udi_iox.async_setup_entry", AsyncMock(return_value=True)
+    )
+
+
+async def _finish_user_flow(hass, flow_id: str) -> None:
+    """The user fixes the problem and still gets an entry."""
+    configure = hass.config_entries.flow.async_configure
+    with _patch_validate("fixed-uuid"), _patch_setup():
+        result = await configure(flow_id, _build_user_input())
+        assert result["step_id"] == "options"
+        result = await configure(flow_id, OPTIONS)
+        await hass.async_block_till_done()
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "fixed-uuid"
+
+
+async def _finish_entry_flow(hass, flow_id: str, user_input: dict, reason: str) -> None:
+    """The user fixes the problem and reauth or reconfigure succeeds."""
+    with _patch_validate("reauth-uuid"), _patch_setup():
+        result = await hass.config_entries.flow.async_configure(flow_id, user_input)
+        await hass.async_block_till_done()
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == reason
+
+
 # --- happy paths ------------------------------------------------------
 
 
@@ -136,6 +173,7 @@ async def test_options_step_creates_entry_with_data_and_options(hass) -> None:
         )
         await hass.async_block_till_done()
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "portal-uuid"
     assert result["data"][CONF_USERNAME] == "admin@example.com"
     assert result["options"]["enable_programs"] is False
     assert result["options"]["enable_networking"] is True
@@ -228,6 +266,7 @@ async def test_ssdp_discovery_walks_both_steps_to_create_entry(hass) -> None:
         )
         await hass.async_block_till_done()
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "ssdp-uuid"
     assert result["data"][CONF_USERNAME] == "admin@example.com"
 
 
@@ -282,6 +321,7 @@ async def test_invalid_auth_surfaces_error_on_password(hass) -> None:
         )
     assert result["type"] == data_entry_flow.FlowResultType.FORM
     assert result["errors"] == {CONF_PASSWORD: "invalid_auth"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_cannot_connect_surfaces_base_error(hass) -> None:
@@ -296,6 +336,7 @@ async def test_cannot_connect_surfaces_base_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "cannot_connect"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_invalid_host_surfaces_base_error(hass) -> None:
@@ -310,6 +351,7 @@ async def test_invalid_host_surfaces_base_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "invalid_host"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_unknown_exception_surfaces_unknown_error(hass) -> None:
@@ -324,6 +366,7 @@ async def test_unknown_exception_surfaces_unknown_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "unknown"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 # --- validate_input ---------------------------------------------------
@@ -384,6 +427,7 @@ async def test_user_step_translates_connect_errors(
     assert result["step_id"] == "user"
     assert result["errors"] == errors
     stop.assert_awaited_once()
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_ssdp_aborts_when_existing_entry_is_ignored(hass) -> None:
@@ -645,6 +689,13 @@ async def test_reauth_flow_translates_connect_errors(
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == errors
     stop.assert_awaited_once()
+    await _finish_entry_flow(
+        hass,
+        flow["flow_id"],
+        {CONF_USERNAME: "x@example.com", CONF_PASSWORD: "fixed"},
+        "reauth_successful",
+    )
+    assert entry.data[CONF_PASSWORD] == "fixed"
 
 
 # --- reconfigure --------------------------------------------------------
@@ -730,6 +781,13 @@ async def test_reconfigure_translates_connect_errors(
     assert result["step_id"] == "reconfigure"
     assert result["errors"] == errors
     assert dict(entry.data) == before
+    await _finish_entry_flow(
+        hass,
+        result["flow_id"],
+        {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        "reconfigure_successful",
+    )
+    assert entry.data[CONF_HOST] == "https://192.0.2.10:443"
 
 
 async def test_reconfigure_requires_url_scheme(hass) -> None:
@@ -739,6 +797,12 @@ async def test_reconfigure_requires_url_scheme(hass) -> None:
         {CONF_HOST: "192.0.2.10", CONF_USERNAME: "me@example.com"},
     )
     assert result["errors"] == {"base": "invalid_host"}
+    await _finish_entry_flow(
+        hass,
+        result["flow_id"],
+        {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        "reconfigure_successful",
+    )
 
 
 # --- options flow -----------------------------------------------------
