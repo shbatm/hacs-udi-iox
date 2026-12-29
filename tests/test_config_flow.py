@@ -12,6 +12,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.const import (
@@ -21,6 +22,7 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
 )
 from homeassistant.helpers.service_info import ssdp
+from pyisyox import AuthError, ClientError, Controller, HTTPError
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.udi_iox.config_flow import UDN_UUID_PREFIX
@@ -341,42 +343,32 @@ async def test_validate_input_uses_portal_auth(hass) -> None:
     assert isinstance(captured["auth"], PortalAuth)
 
 
-@pytest.mark.parametrize(
-    ("raised", "expected"),
-    [
-        ("ISYInvalidAuthError", "InvalidAuth"),
-        ("AuthError", "InvalidAuth"),
-        ("ISYConnectionError", "CannotConnect"),
-        ("ISYResponseParseError", "CannotConnect"),
-    ],
-)
-async def test_validate_input_translates_underlying_errors(
-    hass, raised: str, expected: str
+#: What ``Controller.connect`` really raises, and the form error for each.
+CONNECT_ERRORS = [
+    (AuthError("login failed: HTTP 401"), {CONF_PASSWORD: "invalid_auth"}),
+    (HTTPError(503, "https://eisy.local/api/config"), {"base": "cannot_connect"}),
+    (ClientError("invalid JSON"), {"base": "cannot_connect"}),
+    (aiohttp.ClientConnectionError("down"), {"base": "cannot_connect"}),
+    (TimeoutError(), {"base": "cannot_connect"}),
+]
+
+
+@pytest.mark.parametrize(("raised", "errors"), CONNECT_ERRORS)
+async def test_user_step_translates_connect_errors(
+    hass, raised: Exception, errors: dict[str, str]
 ) -> None:
-    """``validate_input`` maps each pyisyox connect error to the
-    corresponding flow exception."""
-    import importlib
-
-    from custom_components.udi_iox import config_flow as cf
-
-    pyisyox_mod = importlib.import_module("pyisyox")
-    pyisyox_exceptions = importlib.import_module("pyisyox.exceptions")
-    err_cls = getattr(pyisyox_mod, raised, None) or getattr(pyisyox_exceptions, raised)
-    expected_cls = getattr(cf, expected)
+    """Each connect error shows its form error and closes the controller."""
+    flow = await _start_user_flow(hass)
     with (
-        patch.object(cf.Controller, "connect", AsyncMock(side_effect=err_cls("nope"))),
-        patch.object(cf.Controller, "stop", AsyncMock()),
-        pytest.raises(expected_cls),
+        patch.object(Controller, "connect", AsyncMock(side_effect=raised)),
+        patch.object(Controller, "stop", AsyncMock()) as stop,
     ):
-        await cf.validate_input(
-            hass,
-            {
-                CONF_HOST: "http://eisy.local:8080",
-                CONF_USERNAME: "u",
-                CONF_PASSWORD: "p",
-                "verify_ssl": False,
-            },
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], _build_user_input()
         )
+    assert result["step_id"] == "user"
+    assert result["errors"] == errors
+    stop.assert_awaited_once()
 
 
 async def test_ssdp_aborts_when_existing_entry_is_ignored(hass) -> None:
@@ -618,6 +610,26 @@ async def test_reauth_flow_cannot_connect(hass) -> None:
             {CONF_USERNAME: "x@example.com", CONF_PASSWORD: "p"},
         )
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.parametrize(("raised", "errors"), CONNECT_ERRORS)
+async def test_reauth_flow_translates_connect_errors(
+    hass, raised: Exception, errors: dict[str, str]
+) -> None:
+    """A real connect error keeps the reauth form open."""
+    entry = _add_entry(hass)
+    flow = await entry.start_reauth_flow(hass)
+    with (
+        patch.object(Controller, "connect", AsyncMock(side_effect=raised)),
+        patch.object(Controller, "stop", AsyncMock()) as stop,
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {CONF_USERNAME: "x@example.com", CONF_PASSWORD: "p"},
+        )
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == errors
+    stop.assert_awaited_once()
 
 
 # --- options flow -----------------------------------------------------

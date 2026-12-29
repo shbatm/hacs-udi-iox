@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 import pytest
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -14,11 +16,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from pyisyox import (
-    ISYConnectionError,
-    ISYInvalidAuthError,
-)
-from pyisyox.exceptions import ISYResponseParseError
+from pyisyox import AuthError, ClientError, HTTPError
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.udi_iox import async_setup_entry
@@ -42,16 +40,18 @@ def _entry() -> MockConfigEntry:
     ("raised", "expected"),
     [
         (TimeoutError("slow"), ConfigEntryNotReady),
-        (ISYInvalidAuthError("nope"), ConfigEntryAuthFailed),
-        (ISYConnectionError("down"), ConfigEntryNotReady),
-        (ISYResponseParseError("garbage"), ConfigEntryNotReady),
+        (AuthError("login failed: HTTP 401"), ConfigEntryAuthFailed),
+        (HTTPError(503, "https://eisy.local/api/config"), ConfigEntryNotReady),
+        (ClientError("invalid JSON"), ConfigEntryNotReady),
+        (aiohttp.ClientConnectionError("down"), ConfigEntryNotReady),
     ],
 )
 async def test_async_setup_entry_translates_connect_errors(
     hass: HomeAssistant, raised: Exception, expected: type[Exception]
 ) -> None:
     """Each connect-time exception maps to the right HA exception type
-    so HA can decide between retry vs. reauth."""
+    so HA can decide between retry vs. reauth, and the controller's
+    session is closed."""
     entry = _entry()
     entry.add_to_hass(hass)
     with (
@@ -59,9 +59,37 @@ async def test_async_setup_entry_translates_connect_errors(
             "custom_components.udi_iox.Controller.connect",
             new=AsyncMock(side_effect=raised),
         ),
+        patch("custom_components.udi_iox.Controller.stop", new=AsyncMock()) as stop,
         pytest.raises(expected),
     ):
         await async_setup_entry(hass, entry)
+    stop.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("raised", "state", "reauth_flows"),
+    [
+        (AuthError("rejected"), ConfigEntryState.SETUP_ERROR, 1),
+        (aiohttp.ClientConnectionError("down"), ConfigEntryState.SETUP_RETRY, 0),
+    ],
+)
+async def test_setup_failure_starts_reauth_or_retries(
+    hass: HomeAssistant, raised: Exception, state: ConfigEntryState, reauth_flows: int
+) -> None:
+    """A rejected login asks for new credentials; an unreachable
+    controller is retried."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.udi_iox.Controller.connect",
+        new=AsyncMock(side_effect=raised),
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is state
+    assert len(list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))) == (
+        reauth_flows
+    )
 
 
 async def test_shutdown_handler_stops_controller(
