@@ -28,6 +28,7 @@ from .const import (
     NODE_PLATFORMS,
     PROGRAM_PLATFORMS,
     REBOOT_REQUIRED_UNIQUE_ID_SUFFIX,
+    REBOOT_UNIQUE_ID_SUFFIX,
     ROOT_NODE_PLATFORMS,
     SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
     VARIABLE_PLATFORMS,
@@ -132,6 +133,7 @@ class IsyData:
         """Return all the unique ids for a config entry id."""
         current_unique_ids: set[tuple[Platform, str]] = {
             (Platform.BUTTON, f"{self.uuid}_query"),
+            (Platform.BUTTON, f"{self.uuid}_{REBOOT_UNIQUE_ID_SUFFIX}"),
             (Platform.SENSOR, f"{self.uuid}_{EVENT_STREAM_UNIQUE_ID_SUFFIX}"),
             (
                 Platform.BINARY_SENSOR,

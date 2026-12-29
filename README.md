@@ -106,6 +106,8 @@ The eisy device has a diagnostic **Event stream** sensor that shows the live con
 
 The eisy device has a **Firmware** update entity. One upgrade on the eisy installs every package, so there is one entity: it shows the IoX version and mentions the other packages, such as eisy-ui. Its release notes cover every version you don't have yet. A **Reboot required** sensor turns on when an upgrade needs a reboot to finish. If the eisy still runs the old version after an upgrade, the entity keeps showing the update and the sensor stays on. If a reboot doesn't help, contact Universal Devices.
 
+The **Reboot** button restarts the whole eisy, which takes a minute or two. It is disabled by default; enable it on the eisy's device page. It refuses to reboot during an upgrade. **Don't restart Home Assistant between an upgrade and the reboot:** the eisy can refuse new logins until it has rebooted, so Home Assistant couldn't connect to it again.
+
 Home Assistant doesn't install the upgrade. Start it from the eisy's own **Upgrade Packages** page. The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
 
 ## Automations on button presses

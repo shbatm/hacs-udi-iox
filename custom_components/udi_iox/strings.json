@@ -112,7 +112,8 @@
       "program_run": { "name": "Run" },
       "program_run_then": { "name": "Run then" },
       "program_run_else": { "name": "Run else" },
-      "program_stop": { "name": "Stop" }
+      "program_stop": { "name": "Stop" },
+      "reboot": { "name": "Reboot" }
     },
     "event": {
       "button": {
