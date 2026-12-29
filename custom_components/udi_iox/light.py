@@ -11,10 +11,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from pyisyox import Group, Node, NodeCommandError
+from pyisyox import Group, Node
 from pyisyox.constants import CMD_OFF, CMD_ON
 
-from .const import CONF_RESTORE_LIGHT_STATE, UOM_PERCENTAGE
+from .const import COMMAND_ERRORS, CONF_RESTORE_LIGHT_STATE, UOM_PERCENTAGE
 from .editor_classification import resolve_editor
 from .entity import (
     ISYGroupEntity,
@@ -107,7 +107,7 @@ class ISYLightEntity(ISYNodeEntity, LightEntity, RestoreEntity):
         self._last_brightness = self.brightness
         try:
             await self._node.send_command(CMD_OFF)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn off light {self._node.address}: {err}"
             ) from err
@@ -154,7 +154,7 @@ class ISYLightEntity(ISYNodeEntity, LightEntity, RestoreEntity):
                 await self._node.send_command(CMD_ON)
             else:
                 await self._node.send_command(CMD_ON, brightness)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn on light {self._node.address}: {err}"
             ) from err
@@ -202,7 +202,7 @@ class ISYGroupLightEntity(ISYGroupEntity, LightEntity):
         """Activate the scene (broadcast its On command to all members)."""
         try:
             await self._node.send_command(CMD_ON)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn on scene {self._node.address}: {err}"
             ) from err
@@ -211,7 +211,7 @@ class ISYGroupLightEntity(ISYGroupEntity, LightEntity):
         """Deactivate the scene."""
         try:
             await self._node.send_command(CMD_OFF)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn off scene {self._node.address}: {err}"
             ) from err

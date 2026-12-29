@@ -18,9 +18,10 @@ from homeassistant.util.percentage import (
     percentage_to_ranged_value,
     ranged_value_to_percentage,
 )
-from pyisyox import Node, NodeCommandError, Program
+from pyisyox import Node, Program
 from pyisyox.constants import CMD_OFF, CMD_ON, PROP_STATUS
 
+from .const import COMMAND_ERRORS
 from .entity import (
     ISYNodeEntity,
     ISYProgramEntity,
@@ -147,7 +148,7 @@ class ISYFanEntity(ISYNodeEntity, FanEntity):
             value = math.ceil(percentage_to_ranged_value(self._speed_range, percentage))
         try:
             await self._node.send_command(CMD_ON, value)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to set fan speed on {self._node.address}: {err}"
             ) from err
@@ -165,7 +166,7 @@ class ISYFanEntity(ISYNodeEntity, FanEntity):
         """Send the turn off command."""
         try:
             await self._node.send_command(CMD_OFF)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn off fan {self._node.address}: {err}"
             ) from err

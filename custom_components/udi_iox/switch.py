@@ -20,9 +20,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from pyisyox import Group, Node, NodeCommandError, NodePropertyValue, Program
+from pyisyox import Group, Node, NodePropertyValue, Program
 from pyisyox.constants import CMD_OFF, CMD_ON, TAG_ENABLED
 
+from .const import COMMAND_ERRORS
 from .entity import (
     ISYGroupEntity,
     ISYNodeEntity,
@@ -149,7 +150,7 @@ class ISYSwitchEntityMixin(SwitchEntity):
         """Send the turn off command to the switch."""
         try:
             await self._node.send_command(CMD_OFF)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn off switch {self._node.address}: {err}"
             ) from err
@@ -158,7 +159,7 @@ class ISYSwitchEntityMixin(SwitchEntity):
         """Send the turn on command to the switch."""
         try:
             await self._node.send_command(CMD_ON)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to turn on switch {self._node.address}: {err}"
             ) from err
@@ -342,7 +343,7 @@ class ISYAuxControlSwitchEntity(ISYNodeEntity, RestoreEntity, SwitchEntity):
         """Send ``control`` with ``1`` / ``0`` (codec-encoded on the wire)."""
         try:
             await self._node.send_command(self._control, int(turn_on))
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             verb = "on" if turn_on else "off"
             raise HomeAssistantError(
                 f"Could not turn {verb} {self.name} for {self._node.address}: {err}"

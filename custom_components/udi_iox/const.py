@@ -2,6 +2,7 @@
 
 import logging
 
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.climate import (
     FAN_AUTO,
@@ -56,11 +57,22 @@ from homeassistant.const import (
     UnitOfVolumeFlowRate,
     UnitOfVolumetricFlux,
 )
+from pyisyox import AuthError, ClientError, NodeCommandError
 from pyisyox.constants import (
     DEV_BL_ADDR,
     DEV_CMD_MEMORY_WRITE,
     PROP_ON_LEVEL,
     PROP_RAMP_RATE,
+)
+
+#: What a command can raise: the controller refused it, answered with an
+#: HTTP error, rejected the login, or couldn't be reached.
+COMMAND_ERRORS = (
+    AiohttpClientError,
+    AuthError,
+    ClientError,
+    NodeCommandError,
+    TimeoutError,
 )
 
 _LOGGER = logging.getLogger(__package__)

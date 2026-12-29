@@ -17,10 +17,12 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+import aiohttp
 import pytest
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from pyisyox import AuthError, HTTPError
 from pyisyox.testing import (
     make_controller,
     make_load_result,
@@ -556,3 +558,49 @@ async def test_send_node_command_translates_node_command_error(
             await entity.async_send_node_command("beep")
         with pytest.raises(HomeAssistantError, match="Unable to send BEEP"):
             await entity.async_send_raw_node_command("BEEP")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        HTTPError(503, "url"),
+        AuthError("login failed"),
+        aiohttp.ClientError(),
+        TimeoutError(),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+async def test_program_service_errors_are_translated(
+    hass,
+    service_controller,
+    error: Exception,
+) -> None:
+    await _wire_services_with_entry(hass, service_controller)
+    service_controller._client.run_program_command.side_effect = error
+    with pytest.raises(HomeAssistantError, match="Unable to send 'run_then'"):
+        await hass.services.async_call(
+            DOMAIN,
+            ISYService.SEND_PROGRAM_COMMAND,
+            {"address": "0030", "command": "run_then"},
+            blocking=True,
+        )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"address": "FFFF", "command": "run"},
+        {"name": "no-such", "command": "run"},
+        {"address": "0030", "command": "run", "isy": "no-such"},
+    ],
+)
+async def test_program_service_rejects_bad_input(
+    hass,
+    service_controller,
+    data: dict,
+) -> None:
+    await _wire_services_with_entry(hass, service_controller)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, ISYService.SEND_PROGRAM_COMMAND, data, blocking=True
+        )

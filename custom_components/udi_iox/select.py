@@ -20,7 +20,6 @@ from pyisyox import (
     DeviceWriteAction,
     Event,
     Node,
-    NodeCommandError,
     NodePropertyValue,
 )
 from pyisyox.constants import (
@@ -30,7 +29,7 @@ from pyisyox.constants import (
     UOM_TO_STATES,
 )
 
-from .const import _LOGGER, BACKLIGHT_MEMORY_FILTER
+from .const import _LOGGER, BACKLIGHT_MEMORY_FILTER, COMMAND_ERRORS
 from .editor_classification import range_for_control
 from .entity import ISYNodeEntity, _resolve_device_info, aux_entity_category
 from .models import IsyConfigEntry, IsyData
@@ -131,7 +130,12 @@ class ISYRampRateSelectEntity(ISYNodeEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
-        await self._node.set_ramp_rate(RAMP_RATE_OPTIONS.index(option))
+        try:
+            await self._node.set_ramp_rate(RAMP_RATE_OPTIONS.index(option))
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(
+                f"Unable to set the ramp rate of {self._node.address}: {err}"
+            ) from err
 
 
 class ISYAuxControlIndexSelectEntity(ISYNodeEntity, SelectEntity, RestoreEntity):
@@ -206,7 +210,7 @@ class ISYAuxControlIndexSelectEntity(ISYNodeEntity, SelectEntity, RestoreEntity)
         """
         try:
             await self._node.send_command(self._control, option)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Could not set {self.name} to {option!r} for "
                 f"{self._node.address}: {err}"
@@ -293,7 +297,7 @@ class ISYBacklightSelectEntity(ISYNodeEntity, SelectEntity, RestoreEntity):
         # the friendly option name when the editor's enum table has it.
         try:
             await self._node.set_backlight(option)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Could not set backlight to {option} for {self._node.address}: {err}"
             ) from err

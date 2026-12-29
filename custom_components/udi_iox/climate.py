@@ -23,7 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyisyox import Node, NodeCommandError
+from pyisyox import Node
 from pyisyox.constants import (
     CMD_CLIMATE_FAN_SETTING,
     CMD_CLIMATE_MODE,
@@ -37,6 +37,7 @@ from pyisyox.constants import (
 
 from .const import (
     _LOGGER,
+    COMMAND_ERRORS,
     HA_FAN_TO_ISY,
     HA_HVAC_TO_ISY,
     ISY_HVAC_MODES,
@@ -215,7 +216,7 @@ class ISYThermostatEntity(ISYNodeEntity, ClimateEntity):
                 await self._node.set_climate_setpoint_heat(target_temp_low)
             if target_temp_high is not None:
                 await self._node.set_climate_setpoint_cool(target_temp_high)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to set temperature on {self._node.address}: {err}"
             ) from err
@@ -226,7 +227,7 @@ class ISYThermostatEntity(ISYNodeEntity, ClimateEntity):
         _LOGGER.debug("Requested fan mode %s", fan_mode)
         try:
             await self._node.set_fan_mode(HA_FAN_TO_ISY[fan_mode])
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to set fan mode on {self._node.address}: {err}"
             ) from err
@@ -237,7 +238,7 @@ class ISYThermostatEntity(ISYNodeEntity, ClimateEntity):
         _LOGGER.debug("Requested operation mode %s", hvac_mode)
         try:
             await self._node.set_climate_mode(HA_HVAC_TO_ISY[hvac_mode])
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to set HVAC mode on {self._node.address}: {err}"
             ) from err
