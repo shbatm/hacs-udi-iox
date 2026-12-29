@@ -20,6 +20,11 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
@@ -53,6 +58,10 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+_PASSWORD_SELECTOR = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+)
+
 
 def _data_schema(schema_input: dict[str, Any]) -> probatio.Schema:
     """Generate user-step schema with defaults preserved across attempts."""
@@ -60,7 +69,7 @@ def _data_schema(schema_input: dict[str, Any]) -> probatio.Schema:
         {
             probatio.Required(CONF_HOST, default=schema_input.get(CONF_HOST, "")): str,
             probatio.Required(CONF_USERNAME): str,
-            probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+            probatio.Required(probatio.Secret(CONF_PASSWORD)): _PASSWORD_SELECTOR,
             probatio.Optional(
                 CONF_VERIFY_SSL,
                 default=schema_input.get(CONF_VERIFY_SSL, False),
@@ -373,7 +382,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
                     probatio.Required(
                         CONF_USERNAME, default=existing_data[CONF_USERNAME]
                     ): str,
-                    probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+                    probatio.Required(
+                        probatio.Secret(CONF_PASSWORD)
+                    ): _PASSWORD_SELECTOR,
                 }
             ),
             errors=errors,
