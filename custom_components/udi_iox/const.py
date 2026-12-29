@@ -100,7 +100,10 @@ DEFAULT_SENSOR_STRING = "{SENSOR}"
 DEFAULT_RESTORE_LIGHT_STATE = False
 DEFAULT_PROGRAM_STRING = "HA."
 DEFAULT_ENABLE_VARIABLES = True
-DEFAULT_ENABLE_PROGRAMS = True
+#: For new entries. An entry without a saved value was set up when programs
+#: were on by default, and keeps them: see ``LEGACY_ENABLE_PROGRAMS``.
+DEFAULT_ENABLE_PROGRAMS = False
+LEGACY_ENABLE_PROGRAMS = True
 DEFAULT_ENABLE_NETWORKING = False
 DEFAULT_ENABLE_UPGRADE = False
 

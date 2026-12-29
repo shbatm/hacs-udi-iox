@@ -63,7 +63,7 @@
           "ignore_string": "Any device, program, or folder whose IoX name contains this string is skipped entirely.",
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
-          "enable_programs": "Disable to skip loading program entities.",
+          "enable_programs": "Adds a device for every IoX program, with buttons, switches and sensors.",
           "enable_networking": "Disable to skip loading network resource entities.",
           "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }
@@ -202,7 +202,7 @@
           "ignore_string": "Any device, program, or folder whose IoX name contains this string is skipped entirely.",
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
-          "enable_programs": "Disable to skip loading program entities.",
+          "enable_programs": "Adds a device for every IoX program, with buttons, switches and sensors.",
           "enable_networking": "Disable to skip loading network resource entities.",
           "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }

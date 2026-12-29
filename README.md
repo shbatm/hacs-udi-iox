@@ -6,7 +6,7 @@ Home Assistant custom integration for **Universal Devices eisy** controllers run
 
 ## What it adds over the core `isy994` integration
 
-- **Programs as devices:** each IoX program gets buttons for Run, Run then, Run else and Stop, switches for *enabled* and *run at startup*, and sensors for its last and next run.
+- **Programs as devices** (turn this on in the [options](#configuration)): each IoX program gets buttons for Run, Run then, Run else and Stop, switches for *enabled* and *run at startup*, and sensors for its last and next run.
 - **Button presses as events:** KeypadLinc buttons, RemoteLincs and similar devices become `event` entities. Every press counts, including repeats of the same button. See [Automations on button presses](#automations-on-button-presses).
 - **Scene members:** opening a scene shows its member devices.
 - **Suggested areas:** taken from your folders in IoX.
@@ -80,7 +80,7 @@ Go to **Settings → Devices & Services → Universal Devices IoX → Configure*
 | **Ignore String** (`ignore_string`) | `{IGNORE ME}` | Devices, programs and folders with this text in their IoX name are left out, including everything in the folder. |
 | **Restore Light Brightness** (`restore_light_state`) | off | **On:** turning on a light restores its last brightness. **Off:** the device decides, using its On Level. |
 | **Enable adding variables entities** (`enable_variables`) | on | Adds IoX variables as `number` entities. |
-| **Enable adding program entities** (`enable_programs`) | on | Adds IoX programs. |
+| **Enable adding program entities** (`enable_programs`) | off | Adds a device for every IoX program. Setups from before 2026.12.5 keep their setting. |
 | **Enable adding network resource entities** (`enable_networking`) | off | Adds IoX network resources as buttons. |
 | **Allow installing eisy upgrades from Home Assistant** (`enable_upgrade`) | off | Adds an install button to the firmware update. Read [Updates](#updates) first. |
 

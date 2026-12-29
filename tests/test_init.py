@@ -163,6 +163,33 @@ async def test_setup_removes_stale_devices(
     assert registry.async_get(stale.id) is None
 
 
+async def test_programs_stay_without_a_saved_option(
+    hass: HomeAssistant, populated_controller
+) -> None:
+    """Programs are off by default for new entries only."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_HOST: "https://eisy.local:443",
+            CONF_USERNAME: "me@example.com",
+            CONF_PASSWORD: "password",
+        },
+        unique_id="aa:bb:cc:dd:ee:ff",
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.udi_iox.Controller", return_value=populated_controller
+        ),
+        patch("pyisyox.Controller.connect", new=AsyncMock(return_value=None)),
+        patch("pyisyox.Controller.stop", new=AsyncMock(return_value=None)),
+        patch("custom_components.udi_iox.PLATFORMS", []),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.runtime_data.program_devices
+
+
 async def test_enable_programs_false_gates_legacy_and_device_programs(
     hass: HomeAssistant,
     populated_controller,

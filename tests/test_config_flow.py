@@ -135,7 +135,7 @@ async def test_user_step_advances_to_options_step(hass) -> None:
     schema = result["data_schema"]
     defaults = {field.schema: field.default() for field in schema.schema}
     assert defaults["enable_variables"] is True
-    assert defaults["enable_programs"] is True
+    assert defaults["enable_programs"] is False
     assert defaults["enable_networking"] is False
     assert defaults["restore_light_state"] is False
     assert defaults["sensor_string"] == "{SENSOR}"
@@ -201,7 +201,7 @@ async def test_options_step_round_trips_non_default_toggles(hass) -> None:
                 "sensor_string": "binary",
                 "restore_light_state": True,  # flipped from default
                 "enable_variables": False,  # flipped from default
-                "enable_programs": False,  # flipped from default
+                "enable_programs": True,  # flipped from default
                 "enable_networking": True,  # flipped from default
             },
         )
@@ -210,7 +210,7 @@ async def test_options_step_round_trips_non_default_toggles(hass) -> None:
     opts = result["options"]
     assert opts["restore_light_state"] is True
     assert opts["enable_variables"] is False
-    assert opts["enable_programs"] is False
+    assert opts["enable_programs"] is True
     assert opts["enable_networking"] is True
     assert opts["ignore_string"] == "{HIDE}"
     assert opts["sensor_string"] == "binary"
@@ -869,3 +869,25 @@ async def test_options_flow_reloads_on_change(
             flow["flow_id"], {**options, "enable_programs": not changed}
         )
     assert reload.call_count == reloads
+
+
+@pytest.mark.parametrize(
+    ("options", "shown"),
+    [
+        ({}, True),
+        ({"enable_programs": False}, False),
+        ({"enable_programs": True}, True),
+    ],
+)
+async def test_options_flow_shows_what_is_in_use(
+    hass, options: dict, shown: bool
+) -> None:
+    """An entry without a saved value still has its programs. The form must
+    not offer to turn them off when another option is changed."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="opt-uuid", data=_build_user_input(), options=options
+    )
+    entry.add_to_hass(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {field.schema: field.default() for field in flow["data_schema"].schema}
+    assert defaults["enable_programs"] is shown

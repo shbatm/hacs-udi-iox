@@ -51,6 +51,7 @@ from .const import (
     DOMAIN,
     HTTPS_PORT,
     ISY_CONF_UUID,
+    LEGACY_ENABLE_PROGRAMS,
     SCHEME_HTTP,
     SCHEME_HTTPS,
     UDN_UUID_PREFIX,
@@ -443,7 +444,12 @@ class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
             return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=_options_schema(self.config_entry.options),
+            data_schema=_options_schema(
+                {
+                    CONF_ENABLE_PROGRAMS: LEGACY_ENABLE_PROGRAMS,
+                    **self.config_entry.options,
+                }
+            ),
         )
 
 

@@ -35,6 +35,7 @@ from .const import (
     DEFAULT_PROGRAM_STRING,
     DEFAULT_SENSOR_STRING,
     DOMAIN,
+    LEGACY_ENABLE_PROGRAMS,
     MANUFACTURER,
     PLATFORMS,
 )
@@ -76,7 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     verify_ssl = isy_config.get(CONF_VERIFY_SSL, False)
 
     enable_variables = isy_options.get(CONF_ENABLE_VARIABLES, True)
-    enable_programs = isy_options.get(CONF_ENABLE_PROGRAMS, True)
+    enable_programs = isy_options.get(CONF_ENABLE_PROGRAMS, LEGACY_ENABLE_PROGRAMS)
     enable_networking = isy_options.get(CONF_ENABLE_NETWORKING, False)
     ignore_identifier = isy_options.get(CONF_IGNORE_STRING, DEFAULT_IGNORE_STRING)
     isy_data.sensor_string = isy_options.get(CONF_SENSOR_STRING, DEFAULT_SENSOR_STRING)
