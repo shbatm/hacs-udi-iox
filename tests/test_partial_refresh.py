@@ -306,7 +306,7 @@ async def test_issue_lists_programs_that_did_not_load(
     programs_changed()
     await _settle(hass)
     assert _not_loaded(hass, init_integration) == (
-        "- HA.switch/Movie Mode/actions\n- Lighting/Sunset Lights"
+        "- HA.switch/Movie Mode/actions (0002)\n- Lighting/Sunset Lights (0010)"
     )
 
     # An event can repair one, without a new read.
@@ -314,7 +314,7 @@ async def test_issue_lists_programs_that_did_not_load(
         '<Event seqnum="2"><control>_1</control><action>0</action><node></node>'
         "<eventInfo><id>2</id><s>21</s></eventInfo></Event>"
     )
-    assert _not_loaded(hass, init_integration) == "- Lighting/Sunset Lights"
+    assert _not_loaded(hass, init_integration) == "- Lighting/Sunset Lights (0010)"
 
     eisy.programs["0002"].loaded = True
 

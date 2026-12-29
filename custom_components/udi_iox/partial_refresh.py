@@ -100,7 +100,13 @@ class PartialRefresh:
         if not programs:
             ir.async_delete_issue(self._hass, DOMAIN, self._not_loaded_issue_id)
             return
-        names = sorted({program.path or program.name for program in programs})
+        # Names aren't unique: an imported copy keeps the name of the original.
+        names = sorted(
+            {
+                f"{program.path or program.name} ({program.address})"
+                for program in programs
+            }
+        )
         ir.async_create_issue(
             self._hass,
             DOMAIN,
