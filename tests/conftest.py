@@ -322,6 +322,7 @@ class _StubControllerEvents:
     stream_live = True
     upgrade_action = None
     reboot_required = None
+    safe_mode = None
 
     @staticmethod
     def _noop_unsub(*_args: object, **_kwargs: object):  # type: ignore[no-untyped-def]

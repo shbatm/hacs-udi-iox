@@ -158,6 +158,8 @@ ISY_CONF_UUID = "uuid"
 
 EVENT_STREAM_UNIQUE_ID_SUFFIX = "event_stream"
 REBOOT_REQUIRED_UNIQUE_ID_SUFFIX = "reboot_required"
+REBOOT_UNIQUE_ID_SUFFIX = "reboot"
+SAFE_MODE_UNIQUE_ID_SUFFIX = "safe_mode"
 SYSTEM_UPDATE_UNIQUE_ID_SUFFIX = "system_update"
 
 # Special Subnodes for some Insteon Devices

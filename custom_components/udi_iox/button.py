@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import ClassVar
 
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
@@ -12,6 +13,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyisyox import (
+    AuthError,
+    ClientError,
     Controller,
     Group,
     NetworkResource,
@@ -20,11 +23,17 @@ from pyisyox import (
     NodeLifecycleAction,
     NodeLifecycleEvent,
     Program,
+    SystemUpgradeAction,
 )
 from pyisyox.constants import CMD_ON, TAG_ENABLED, Protocol
 
-from .const import CONF_NETWORK, DOMAIN
-from .entity import ISYGroupEntity, _group_device_info, _resolve_device_info
+from .const import CONF_NETWORK, DOMAIN, REBOOT_UNIQUE_ID_SUFFIX
+from .entity import (
+    ISYGroupEntity,
+    ISYSystemEntity,
+    _group_device_info,
+    _resolve_device_info,
+)
 from .models import IsyConfigEntry, IsyData
 from .program_device import (
     PROGRAM_RUN_BUTTON_SUFFIX,
@@ -86,7 +95,8 @@ async def async_setup_entry(
         | ISYNodeCommandButtonEntity
         | ISYNetworkResourceButtonEntity
         | ISYGroupButtonEntity
-    ] = []
+        | ISYRebootButtonEntity
+    ] = [ISYRebootButtonEntity(isy_data)]
 
     for node in isy_data.root_nodes[Platform.BUTTON]:
         entities.append(
@@ -458,3 +468,32 @@ class ISYProgramStopButton(_ISYProgramButtonBase):
         super().__init__(
             isy_data, program, device_info, suffix=PROGRAM_STOP_BUTTON_SUFFIX
         )
+
+
+class ISYRebootButtonEntity(ISYSystemEntity, ButtonEntity):
+    """Reboots the whole eisy, for example to finish an upgrade."""
+
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "reboot"
+
+    def __init__(self, isy_data: IsyData) -> None:
+        """Initialize the button."""
+        super().__init__(isy_data, REBOOT_UNIQUE_ID_SUFFIX)
+
+    @callback
+    def _update_attrs(self) -> None:
+        """Nothing to read; only the availability matters."""
+
+    async def async_press(self) -> None:
+        """Ask the eisy to reboot. The event stream reconnects by itself."""
+        action = self._isy_data.controller_events.upgrade_action
+        if action == SystemUpgradeAction.ACTIVE:
+            raise HomeAssistantError(
+                "The eisy is upgrading. Rebooting it now could damage it"
+            )
+        try:
+            await self._isy_data.root.reboot()
+        except (AiohttpClientError, AuthError, ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Unable to reboot the eisy: {err}") from err

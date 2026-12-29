@@ -39,7 +39,7 @@ from pyisyox import (
     SystemUpgradeAction,
 )
 from pyisyox.client import IOX_PACKAGE
-from pyisyox.constants import EventStreamStatus
+from pyisyox.constants import EventStreamStatus, SystemStatus
 
 from .const import _LOGGER, DOMAIN
 from .models import IsyData
@@ -143,6 +143,7 @@ class IsyControllerEvents:
         # every connect. Only the last one counts, so replayed actions wait
         # in ``_replayed_upgrade_action`` until the stream is live.
         self._upgrade_action: str | None = None
+        self._safe_mode: bool | None = None
         self._replayed_upgrade_action: str | None = None
         self._was_live = False
         self._upgrade_timer: Callable[[], None] | None = None
@@ -358,6 +359,11 @@ class IsyControllerEvents:
         return self._upgrade_action
 
     @property
+    def safe_mode(self) -> bool | None:
+        """Whether IoX is in safe mode, ``None`` if it didn't say yet."""
+        return self._safe_mode
+
+    @property
     def reboot_required(self) -> bool | None:
         """Whether an upgrade needs a reboot, ``None`` before the first connect.
 
@@ -440,6 +446,8 @@ class IsyControllerEvents:
                 self._dispatch_variable_event(event)
             elif event.control == SystemEventControl.SYSTEM_UPGRADE:
                 self._on_system_upgrade(event.action)
+            elif event.control == SystemEventControl.SYSTEM_STATUS:
+                self._on_system_status(event.action)
             return
 
         address = event.node_address
@@ -625,6 +633,7 @@ class IsyControllerEvents:
         if not connected:
             if self.stream_status == EventStreamStatus.INITIALIZING:
                 self._replayed_upgrade_action = None
+                self._safe_mode = None
             return
         was_live, self._was_live = self._was_live, True
         self._set_upgrade_action(self._replayed_upgrade_action)
@@ -632,6 +641,14 @@ class IsyControllerEvents:
         # controller may have been upgraded or rebooted.
         if was_live or not self.isy_data.root.packages:
             self._refresh_packages()
+
+    @callback
+    def _on_system_status(self, action: str) -> None:
+        """Handle a system status; busy and idle alternate all the time."""
+        safe_mode = action == SystemStatus.SAFE_MODE
+        if safe_mode != self._safe_mode:
+            self._safe_mode = safe_mode
+            self._fan_out_system_update()
 
     @callback
     def _on_system_upgrade(self, action: str) -> None:

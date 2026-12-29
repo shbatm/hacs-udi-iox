@@ -26,9 +26,9 @@ from custom_components.udi_iox.binary_sensor import (
     ISYBinarySensorEntity,
     ISYBinarySensorHeartbeat,
     ISYInsteonBinarySensorEntity,
-    ISYRebootRequiredSensor,
     async_setup_entry,
 )
+from custom_components.udi_iox.entity import ISYSystemEntity
 from tests.conftest import isy_data_for
 
 
@@ -407,9 +407,9 @@ def insteon_binary_sensor_controller():
 
 
 def _node_entities_into(collected: list) -> Callable[[list], None]:
-    """``async_add_entities`` that leaves out the eisy's own sensor."""
+    """``async_add_entities`` that leaves out the eisy's own sensors."""
     return lambda entities: collected.extend(
-        e for e in entities if not isinstance(e, ISYRebootRequiredSensor)
+        e for e in entities if not isinstance(e, ISYSystemEntity)
     )
 
 
