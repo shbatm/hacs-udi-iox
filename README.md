@@ -96,7 +96,7 @@ If your eisy gets a new IP address or hostname, go to **Settings → Devices & S
 
 ### Reauthentication
 
-If you change your Universal Devices portal password the integration will detect the failed login on the next refresh and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
+If you change your Universal Devices portal password the integration will detect the failed login the next time it has to sign in and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
 
 ## Automations on button presses
 

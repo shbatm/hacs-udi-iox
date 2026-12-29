@@ -83,9 +83,9 @@ class IsyControllerEvents:
     ) -> None:
         """Subscribe to event + lifecycle streams from the controller.
 
-        ``entry_id`` is required for the lifecycle Repair flow; when
-        ``None`` the registry still routes events but skips creating
-        repair issues (test fixtures that don't construct a config
+        ``entry_id`` is required for the lifecycle Repair flow and for
+        reauthentication; when ``None`` the registry still routes events
+        but skips both (test fixtures that don't construct a config
         entry rely on this).
         """
         self.isy_data = isy_data
@@ -153,6 +153,10 @@ class IsyControllerEvents:
         # expectation.
         if ws is not None:
             self._unsubscribe.append(controller.add_status_listener(self._on_ws_status))
+            # The stream starts during connect(), so it may have given up
+            # before this listener existed.
+            if ws.status == EventStreamStatus.RECONNECT_FAILED:
+                self._start_reauth()
 
     # --- subscription API for entities -----------------------------------
 
@@ -467,7 +471,13 @@ class IsyControllerEvents:
         :data:`WS_UNAVAILABLE_DEBOUNCE_SECONDS` (eisy blips and
         reconnects within seconds). Reconnect reported instantly;
         WARN on the unavailable flip, INFO on reconnect.
+
+        ``RECONNECT_FAILED`` means the controller rejected the login and
+        pyisyox stopped trying, so ask the user for new credentials.
         """
+        if status == EventStreamStatus.RECONNECT_FAILED:
+            self._start_reauth()
+
         actually_connected = status == EventStreamStatus.CONNECTED
         # Track the live/replay state immediately (no debounce) so the
         # event platform never emits the post-connect status replay,
@@ -511,6 +521,15 @@ class IsyControllerEvents:
             status.value,
             WS_UNAVAILABLE_DEBOUNCE_SECONDS,
         )
+
+    @callback
+    def _start_reauth(self) -> None:
+        """Start the reauthentication flow for this config entry."""
+        if self.entry_id is None:
+            return
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        if entry is not None:
+            entry.async_start_reauth(self.hass)
 
     @callback
     def _fire_ws_unavailable(self, _now: object) -> None:
