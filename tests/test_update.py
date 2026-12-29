@@ -201,7 +201,6 @@ async def test_upgrade_lifecycle(
         _upgrade_event(entry, SystemUpgradeAction.ACTIVE)
         await hass.async_block_till_done(wait_background_tasks=True)
         assert _update(hass, entry).attributes["in_progress"] is True
-        refresh.assert_not_called()
 
         refresh.side_effect = _upgraded
         _upgrade_event(entry, SystemUpgradeAction.REBOOT_REQUIRED)

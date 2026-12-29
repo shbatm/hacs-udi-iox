@@ -59,9 +59,10 @@ WS_UNAVAILABLE_DEBOUNCE_SECONDS = 90
 PACKAGES_REFRESH_DELAYS = (0, 60, 300)
 
 #: Seconds to show a requested upgrade as in progress before the controller
-#: confirms it, and a confirmed one before it reports a result.
+#: confirms it, and a confirmed one without any further report. An upgrade
+#: that includes the operating system can take 2 hours.
 UPGRADE_START_TIMEOUT = 5 * 60
-UPGRADE_FINISH_TIMEOUT = 60 * 60
+UPGRADE_FINISH_TIMEOUT = 3 * 60 * 60
 
 #: Per-property callback. Receives the raw ``Event`` from pyisyox.
 NodeEventCallback = Callable[[Event], None]
@@ -624,8 +625,9 @@ class IsyControllerEvents:
         if not self._stream_live:
             return
         self._set_upgrade_action(action)
-        if action != SystemUpgradeAction.ACTIVE:
-            self._refresh_packages()
+        # Also while upgrading: the controller looks for new versions first,
+        # and installs the packages one by one.
+        self._refresh_packages()
 
     @callback
     def upgrade_requested(self) -> None:

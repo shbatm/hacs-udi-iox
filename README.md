@@ -107,7 +107,7 @@ The eisy device has a diagnostic **Event stream** sensor that shows the live con
 
 The eisy device has a **Firmware** update entity. One upgrade on the eisy installs every package, so there is one entity: it shows the IoX version and mentions the other packages, such as eisy-ui. Its release notes cover every version you don't have yet. A **Reboot required** sensor turns on when an upgrade needs a reboot to finish.
 
-By default you start the upgrade from the eisy's own **Upgrade Packages** page. To start it from the update entity instead, turn on **Allow installing eisy upgrades from Home Assistant** in the options. Back up the eisy first: one upgrade installs every package, and automations that install updates can start it too. Home Assistant never reboots the eisy by itself.
+By default you start the upgrade from the eisy's own **Upgrade Packages** page. To start it from the update entity instead, turn on **Allow installing eisy upgrades from Home Assistant** in the options. Back up the eisy first: one upgrade installs every package, and automations that install updates can start it too. An upgrade that includes the operating system can take up to 2 hours, and the eisy must not be rebooted until it asks for it. Home Assistant never reboots it by itself.
 
 The entity shows what the eisy knows about, so if a release is missing, use **Refresh packages** there first (newer eisy-ui versions only).
 
