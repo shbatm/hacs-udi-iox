@@ -36,21 +36,22 @@ from pyisyox import AuthError, ClientError, Controller, PortalAuth
 from .const import (
     CONF_ENABLE_NETWORKING,
     CONF_ENABLE_PROGRAMS,
+    CONF_ENABLE_UPGRADE,
     CONF_ENABLE_VARIABLES,
     CONF_IGNORE_STRING,
     CONF_RESTORE_LIGHT_STATE,
     CONF_SENSOR_STRING,
     DEFAULT_ENABLE_NETWORKING,
     DEFAULT_ENABLE_PROGRAMS,
+    DEFAULT_ENABLE_UPGRADE,
     DEFAULT_ENABLE_VARIABLES,
     DEFAULT_IGNORE_STRING,
     DEFAULT_RESTORE_LIGHT_STATE,
     DEFAULT_SENSOR_STRING,
     DOMAIN,
-    HTTP_PORT,
     HTTPS_PORT,
     ISY_CONF_UUID,
-    ISY_URL_POSTFIX,
+    LEGACY_ENABLE_PROGRAMS,
     SCHEME_HTTP,
     SCHEME_HTTPS,
     UDN_UUID_PREFIX,
@@ -109,6 +110,10 @@ def _options_schema(options: Mapping[str, Any]) -> probatio.Schema:
             probatio.Required(
                 CONF_ENABLE_NETWORKING,
                 default=options.get(CONF_ENABLE_NETWORKING, DEFAULT_ENABLE_NETWORKING),
+            ): bool,
+            probatio.Required(
+                CONF_ENABLE_UPGRADE,
+                default=options.get(CONF_ENABLE_UPGRADE, DEFAULT_ENABLE_UPGRADE),
             ): bool,
         }
     )
@@ -246,9 +251,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
         )
 
     async def _async_set_unique_id_or_update(
-        self, isy_mac: str, ip_address: str, port: int | None
+        self, isy_mac: str, ip_address: str
     ) -> None:
-        """Abort and update the host on change."""
+        """Abort and update the host on change. Keeps the entry's port."""
         existing_entry = await self.async_set_unique_id(isy_mac)
         if not existing_entry:
             return
@@ -257,9 +262,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
         parsed_url = urlparse(existing_entry.data[CONF_HOST])
         if parsed_url.hostname != ip_address:
             new_netloc = ip_address
-            if port:
-                new_netloc = f"{ip_address}:{port}"
-            elif parsed_url.port:
+            if parsed_url.port:
                 new_netloc = f"{ip_address}:{parsed_url.port}"
             self.hass.config_entries.async_update_entry(
                 existing_entry,
@@ -290,7 +293,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
         isy_mac = (
             f"{mac[0:2]}:{mac[2:4]}:{mac[4:6]}:{mac[6:8]}:{mac[8:10]}:{mac[10:12]}"
         )
-        await self._async_set_unique_id_or_update(isy_mac, discovery_info.ip, None)
+        await self._async_set_unique_id_or_update(isy_mac, discovery_info.ip)
 
         self.discovered_conf = {
             CONF_NAME: friendly_name,
@@ -315,21 +318,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
             return self.async_abort(reason="unsupported_firmware")
 
         friendly_name = discovery_info.upnp[ATTR_UPNP_FRIENDLY_NAME]
-        url = discovery_info.ssdp_location
-        assert isinstance(url, str)
-        parsed_url = urlparse(url)
+        # The eisy announces IoX's own web server (http, port 8080), which
+        # doesn't have the API. Only its address is useful.
+        ip_address = urlparse(discovery_info.ssdp_location).hostname
+        assert isinstance(ip_address, str)
+        url = f"https://{ip_address}:{HTTPS_PORT}"
         mac = discovery_info.upnp[ATTR_UPNP_UDN]
         mac = mac.removeprefix(UDN_UUID_PREFIX)
-        url = url.removesuffix(ISY_URL_POSTFIX)
-
-        port = HTTP_PORT
-        if parsed_url.port:
-            port = parsed_url.port
-        elif parsed_url.scheme == SCHEME_HTTPS:
-            port = HTTPS_PORT
-
-        assert isinstance(parsed_url.hostname, str)
-        await self._async_set_unique_id_or_update(mac, parsed_url.hostname, port)
+        await self._async_set_unique_id_or_update(mac, ip_address)
 
         self.discovered_conf = {
             CONF_NAME: friendly_name,
@@ -437,8 +433,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore[call
         )
 
 
-class OptionsFlowHandler(config_entries.OptionsFlow):
-    """Handle an option flow for IoX."""
+class OptionsFlowHandler(config_entries.OptionsFlowWithReload):
+    """Handle an option flow for IoX; reloads the entry on changes."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -448,7 +444,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=_options_schema(self.config_entry.options),
+            data_schema=_options_schema(
+                {
+                    CONF_ENABLE_PROGRAMS: LEGACY_ENABLE_PROGRAMS,
+                    **self.config_entry.options,
+                }
+            ),
         )
 
 

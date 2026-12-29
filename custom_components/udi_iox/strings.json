@@ -9,6 +9,12 @@
           "password": "Universal Devices portal password",
           "verify_ssl": "Verify SSL certificate (uncheck for self-signed cert)"
         },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "host": "The full address of your eisy, including https:// and the port, usually 443.",
+          "password": "The password of your my.isy.io account. It isn't the eisy's admin password.",
+          "verify_ssl": "Leave this off unless you installed a trusted certificate on the eisy."
+        },
         "description": "Host must be a full URL, e.g., {sample_ip}\n\nSign in with your Universal Devices portal account.",
         "title": "Connect to your eisy"
       },
@@ -18,6 +24,10 @@
         "data": {
           "username": "Universal Devices portal email",
           "password": "Universal Devices portal password"
+        },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "password": "The password of your my.isy.io account. It isn't the eisy's admin password."
         }
       },
       "reconfigure": {
@@ -28,6 +38,12 @@
           "host": "URL",
           "password": "Universal Devices portal password",
           "verify_ssl": "Verify SSL certificate (uncheck for self-signed cert)"
+        },
+        "data_description": {
+          "username": "The email address of your my.isy.io account.",
+          "host": "The full address of your eisy, including https:// and the port, usually 443.",
+          "password": "Only needed if it changed. The password of your my.isy.io account. It isn't the eisy's admin password.",
+          "verify_ssl": "Leave this off unless you installed a trusted certificate on the eisy."
         }
       },
       "options": {
@@ -39,15 +55,17 @@
           "restore_light_state": "Restore Light Brightness",
           "enable_variables": "Enable adding variables entities",
           "enable_programs": "Enable adding program entities",
-          "enable_networking": "Enable adding network resource entities"
+          "enable_networking": "Enable adding network resource entities",
+          "enable_upgrade": "Allow installing eisy upgrades from Home Assistant"
         },
         "data_description": {
           "sensor_string": "A node whose IoX name contains this exact string is forced to a sensor/binary sensor and the marker is stripped from the HA device and entity name. Use a distinctive bracketed marker that won't occur in a normal device name.",
           "ignore_string": "Any device, program, or folder whose IoX name contains this string is skipped entirely.",
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
-          "enable_programs": "Disable to skip loading program entities.",
-          "enable_networking": "Disable to skip loading network resource entities."
+          "enable_programs": "Adds a device for every IoX program, with buttons, switches and sensors.",
+          "enable_networking": "Disable to skip loading network resource entities.",
+          "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }
       }
     },
@@ -78,9 +96,21 @@
   },
   "entity": {
     "binary_sensor": {
-      "program_status": { "name": "Status" }
+      "program_status": { "name": "Status" },
+      "reboot_required": { "name": "Reboot required" },
+      "safe_mode": { "name": "Safe mode" }
     },
     "sensor": {
+      "event_stream": {
+        "name": "Event stream",
+        "state": {
+          "connected": "Connected",
+          "connecting": "Connecting",
+          "disconnected": "Disconnected",
+          "login_failed": "Login failed",
+          "syncing": "Syncing"
+        }
+      },
       "program_running": {
         "name": "Running",
         "state": {
@@ -101,7 +131,8 @@
       "program_run": { "name": "Run" },
       "program_run_then": { "name": "Run then" },
       "program_run_else": { "name": "Run else" },
-      "program_stop": { "name": "Stop" }
+      "program_stop": { "name": "Stop" },
+      "reboot": { "name": "Reboot" }
     },
     "event": {
       "button": {
@@ -163,15 +194,17 @@
           "restore_light_state": "Restore Light Brightness",
           "enable_variables": "Enable adding variables entities",
           "enable_programs": "Enable adding program entities",
-          "enable_networking": "Enable adding network resource entities"
+          "enable_networking": "Enable adding network resource entities",
+          "enable_upgrade": "Allow installing eisy upgrades from Home Assistant"
         },
         "data_description": {
           "sensor_string": "A node whose IoX name contains this exact string is forced to a sensor/binary sensor and the marker is stripped from the HA device and entity name. Use a distinctive bracketed marker that won't occur in a normal device name.",
           "ignore_string": "Any device, program, or folder whose IoX name contains this string is skipped entirely.",
           "restore_light_state": "Restore the previous brightness when turning on a light instead of the device's built-in On Level.",
           "enable_variables": "Disable to skip loading variable entities.",
-          "enable_programs": "Disable to skip loading program entities.",
-          "enable_networking": "Disable to skip loading network resource entities."
+          "enable_programs": "Adds a device for every IoX program, with buttons, switches and sensors.",
+          "enable_networking": "Disable to skip loading network resource entities.",
+          "enable_upgrade": "Adds an install button to the firmware update. One upgrade installs every package on the eisy, and automations can start it too. Back up the eisy first."
         }
       }
     }

@@ -35,6 +35,7 @@ from .const import (
     DEFAULT_PROGRAM_STRING,
     DEFAULT_SENSOR_STRING,
     DOMAIN,
+    LEGACY_ENABLE_PROGRAMS,
     MANUFACTURER,
     PLATFORMS,
 )
@@ -76,7 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     verify_ssl = isy_config.get(CONF_VERIFY_SSL, False)
 
     enable_variables = isy_options.get(CONF_ENABLE_VARIABLES, True)
-    enable_programs = isy_options.get(CONF_ENABLE_PROGRAMS, True)
+    enable_programs = isy_options.get(CONF_ENABLE_PROGRAMS, LEGACY_ENABLE_PROGRAMS)
     enable_networking = isy_options.get(CONF_ENABLE_NETWORKING, False)
     ignore_identifier = isy_options.get(CONF_IGNORE_STRING, DEFAULT_IGNORE_STRING)
     isy_data.sensor_string = isy_options.get(CONF_SENSOR_STRING, DEFAULT_SENSOR_STRING)
@@ -209,7 +210,7 @@ def _async_get_or_create_isy_device_in_registry(
         identifiers={(DOMAIN, controller.config.uuid)},
         manufacturer=MANUFACTURER,
         name=_controller_label(controller, host),
-        sw_version=controller.config.version,
+        sw_version=controller.firmware_version,
         configuration_url=host,
     )
 
@@ -227,7 +228,7 @@ def _create_service_device_info(
         },
         manufacturer=MANUFACTURER,
         name=f"{_controller_label(controller, host)} {name}",
-        sw_version=controller.config.version,
+        sw_version=controller.firmware_version,
         configuration_url=host,
         entry_type=DeviceEntryType.SERVICE,
     )

@@ -14,14 +14,14 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.service import entity_service_call
 from pyisyox import ProgramCommand
 from pyisyox.constants import COMMAND_FRIENDLY_NAME
 
-from .const import DOMAIN
+from .const import COMMAND_ERRORS, DOMAIN
 
 
 class ISYService(StrEnum):
@@ -170,7 +170,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
         targeted = list(_select_isy_data(hass, isy_name))
         if not targeted:
-            raise HomeAssistantError(f"No IoX controller matched isy={isy_name!r}")
+            raise ServiceValidationError(f"No IoX controller matched isy={isy_name!r}")
 
         for _, isy_data in targeted:
             controller = isy_data.root
@@ -182,7 +182,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 program_id = str(address)
                 target = programs.get(program_id) or folders.get(program_id)
                 if target is None:
-                    raise HomeAssistantError(
+                    raise ServiceValidationError(
                         f"No program or folder with id {address!r} on this controller"
                     )
             else:
@@ -194,16 +194,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     None,
                 )
                 if target is None:
-                    raise HomeAssistantError(
+                    raise ServiceValidationError(
                         f"No program or folder named {name!r} on this controller"
                     )
 
             if target.address in folders and command not in FOLDER_COMMANDS:
-                raise HomeAssistantError(
+                raise ServiceValidationError(
                     f"Folder {target.address} does not support command {command!r}"
                 )
 
-            await getattr(target, command)()
+            try:
+                await getattr(target, command)()
+            except COMMAND_ERRORS as err:
+                raise HomeAssistantError(
+                    f"Unable to send {command!r} to {target.name}: {err}"
+                ) from err
 
     hass.services.async_register(
         domain=DOMAIN,

@@ -16,15 +16,25 @@ from pyisyox import (
     Group,
     NetworkResource,
     Node,
-    NodeCommandError,
     NodeLifecycleAction,
     NodeLifecycleEvent,
     Program,
+    SystemUpgradeAction,
 )
 from pyisyox.constants import CMD_ON, TAG_ENABLED, Protocol
 
-from .const import CONF_NETWORK, DOMAIN
-from .entity import ISYGroupEntity, _group_device_info, _resolve_device_info
+from .const import (
+    COMMAND_ERRORS,
+    CONF_NETWORK,
+    DOMAIN,
+    REBOOT_UNIQUE_ID_SUFFIX,
+)
+from .entity import (
+    ISYGroupEntity,
+    ISYSystemEntity,
+    _group_device_info,
+    _resolve_device_info,
+)
 from .models import IsyConfigEntry, IsyData
 from .program_device import (
     PROGRAM_RUN_BUTTON_SUFFIX,
@@ -86,7 +96,8 @@ async def async_setup_entry(
         | ISYNodeCommandButtonEntity
         | ISYNetworkResourceButtonEntity
         | ISYGroupButtonEntity
-    ] = []
+        | ISYRebootButtonEntity
+    ] = [ISYRebootButtonEntity(isy_data)]
 
     for node in isy_data.root_nodes[Platform.BUTTON]:
         entities.append(
@@ -264,7 +275,7 @@ class ISYNodeQueryButtonEntity(ISYNodeButtonEntity):
             target = self._node.address
             try:
                 await self._node.send_command("QUERY")
-            except NodeCommandError as err:
+            except COMMAND_ERRORS as err:
                 raise HomeAssistantError(
                     f"Unable to query node {target}: {err}"
                 ) from err
@@ -281,7 +292,7 @@ class ISYNodeBeepButtonEntity(ISYNodeButtonEntity):
         """Press the button."""
         try:
             await self._node.send_command("BEEP")
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to beep node {self._node.address}: {err}"
             ) from err
@@ -325,7 +336,7 @@ class ISYNodeCommandButtonEntity(ISYNodeButtonEntity):
         """Press the button — send the verb with no arguments."""
         try:
             await self._node.send_command(self._command_id)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {self._command_id} to {self._node.address}: {err}"
             ) from err
@@ -367,7 +378,7 @@ class ISYGroupButtonEntity(ISYGroupEntity, ButtonEntity):
         """Activate the scene (broadcast its On command to all members)."""
         try:
             await self._node.send_command(CMD_ON)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to activate scene {self._node.address}: {err}"
             ) from err
@@ -458,3 +469,32 @@ class ISYProgramStopButton(_ISYProgramButtonBase):
         super().__init__(
             isy_data, program, device_info, suffix=PROGRAM_STOP_BUTTON_SUFFIX
         )
+
+
+class ISYRebootButtonEntity(ISYSystemEntity, ButtonEntity):
+    """Reboots the whole eisy, for example to finish an upgrade."""
+
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_translation_key = "reboot"
+
+    def __init__(self, isy_data: IsyData) -> None:
+        """Initialize the button."""
+        super().__init__(isy_data, REBOOT_UNIQUE_ID_SUFFIX)
+
+    @callback
+    def _update_attrs(self) -> None:
+        """Nothing to read; only the availability matters."""
+
+    async def async_press(self) -> None:
+        """Ask the eisy to reboot. The event stream reconnects by itself."""
+        action = self._isy_data.controller_events.upgrade_action
+        if action == SystemUpgradeAction.ACTIVE:
+            raise HomeAssistantError(
+                "The eisy is upgrading. Rebooting it now could damage it"
+            )
+        try:
+            await self._isy_data.root.reboot()
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(f"Unable to reboot the eisy: {err}") from err

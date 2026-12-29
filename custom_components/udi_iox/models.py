@@ -22,11 +22,16 @@ from pyisyox.schema.nodedef import Command
 
 from .const import (
     CONF_NETWORK,
+    EVENT_STREAM_UNIQUE_ID_SUFFIX,
     NODE_AUX_PROP_PLATFORMS,
     NODE_PARALLEL_PLATFORMS,
     NODE_PLATFORMS,
     PROGRAM_PLATFORMS,
+    REBOOT_REQUIRED_UNIQUE_ID_SUFFIX,
+    REBOOT_UNIQUE_ID_SUFFIX,
     ROOT_NODE_PLATFORMS,
+    SAFE_MODE_UNIQUE_ID_SUFFIX,
+    SYSTEM_UPDATE_UNIQUE_ID_SUFFIX,
     VARIABLE_PLATFORMS,
 )
 from .event import EVENT_BUTTON_UNIQUE_ID_SUFFIX
@@ -128,7 +133,15 @@ class IsyData:
     def unique_ids(self) -> set[tuple[Platform, str]]:
         """Return all the unique ids for a config entry id."""
         current_unique_ids: set[tuple[Platform, str]] = {
-            (Platform.BUTTON, f"{self.uuid}_query")
+            (Platform.BUTTON, f"{self.uuid}_query"),
+            (Platform.BUTTON, f"{self.uuid}_{REBOOT_UNIQUE_ID_SUFFIX}"),
+            (Platform.SENSOR, f"{self.uuid}_{EVENT_STREAM_UNIQUE_ID_SUFFIX}"),
+            (
+                Platform.BINARY_SENSOR,
+                f"{self.uuid}_{REBOOT_REQUIRED_UNIQUE_ID_SUFFIX}",
+            ),
+            (Platform.BINARY_SENSOR, f"{self.uuid}_{SAFE_MODE_UNIQUE_ID_SUFFIX}"),
+            (Platform.UPDATE, f"{self.uuid}_{SYSTEM_UPDATE_UNIQUE_ID_SUFFIX}"),
         }
 
         # Structure and prefixes here must match what's added in __init__ and helpers

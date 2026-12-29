@@ -8,6 +8,7 @@
         'version': '6.0.0a1',
       }),
       'connected': True,
+      'firmware_version': None,
       'folders': dict({
       }),
       'groups': dict({
@@ -282,6 +283,8 @@
           'type': '1.46.0.0',
           'zwave_props': None,
         }),
+      }),
+      'packages': dict({
       }),
       'profile': dict({
         'families': dict({
@@ -18639,7 +18642,7 @@
         'model': None,
         'name': '**REDACTED**',
         'name_by_user': None,
-        'sw_version': '6.0.0a1',
+        'sw_version': None,
         'via_device': None,
       }),
       dict({

@@ -28,7 +28,6 @@ from pyisyox import (
     DeviceWriteAction,
     Event,
     Node,
-    NodeCommandError,
     NodePropertyValue,
     Variable,
 )
@@ -37,7 +36,7 @@ from pyisyox.constants import (
     PROP_ON_LEVEL,
 )
 
-from .const import BACKLIGHT_MEMORY_FILTER
+from .const import BACKLIGHT_MEMORY_FILTER, COMMAND_ERRORS
 from .editor_classification import range_for_control, unit_for_uom
 from .entity import ISYNodeEntity, _resolve_device_info, aux_entity_category
 from .helpers import convert_isy_value_to_hass
@@ -242,7 +241,7 @@ class ISYAuxControlNumberEntity(ISYNodeEntity, RestoreNumber):
         if self._control == PROP_ON_LEVEL:
             try:
                 await self._node.set_on_level(int(value))
-            except NodeCommandError as err:
+            except COMMAND_ERRORS as err:
                 raise HomeAssistantError(
                     f"Could not set {self.name} to {value} for "
                     f"{self._node.address}: {err}"
@@ -250,7 +249,7 @@ class ISYAuxControlNumberEntity(ISYNodeEntity, RestoreNumber):
         else:
             try:
                 await self._node.send_command(self._control, value)
-            except NodeCommandError as err:
+            except COMMAND_ERRORS as err:
                 raise HomeAssistantError(
                     f"Could not set {self.name} to {value} for "
                     f"{self._node.address}: {err}"
@@ -443,7 +442,7 @@ class ISYBacklightNumberEntity(ISYNodeEntity, RestoreNumber):
         # internally — caller passes a single value.
         try:
             await self._node.set_backlight(int(value))
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Could not set backlight to {value}% for {self._node.address}: {err}"
             ) from err

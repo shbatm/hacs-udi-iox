@@ -16,7 +16,7 @@ from homeassistant.const import (
     UnitOfReactivePower,
     UnitOfVolumeFlowRate,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyisyox import Node, NodePropertyValue, Program
@@ -31,11 +31,14 @@ from pyisyox.constants import (
     PROP_RAMP_RATE,
     PROP_STATUS,
     PROP_TEMPERATURE,
+    EventStreamStatus,
 )
 from pyisyox.runtime.events import ProgramRunState
 
 from .const import (
     _LOGGER,
+    DOMAIN,
+    EVENT_STREAM_UNIQUE_ID_SUFFIX,
     TOTAL_INCREASING_DEVICE_CLASSES,
     UOM_DOUBLE_TEMP,
     UOM_FRIENDLY_NAME,
@@ -190,6 +193,19 @@ ISY_CONTROL_TO_ENTITY_CATEGORY = {
     PROP_COMMS_ERROR: EntityCategory.DIAGNOSTIC,
 }
 
+#: Stream status shown to the user. While the eisy is away pyisyox cycles
+#: through several statuses on every retry; these group them.
+EVENT_STREAM_STATES = {
+    EventStreamStatus.NOT_STARTED: "connecting",
+    EventStreamStatus.INITIALIZING: "connecting",
+    EventStreamStatus.RECONNECTING: "connecting",
+    EventStreamStatus.SYNCING: "syncing",
+    EventStreamStatus.CONNECTED: "connected",
+    EventStreamStatus.LOST_CONNECTION: "disconnected",
+    EventStreamStatus.DISCONNECTED: "disconnected",
+    EventStreamStatus.RECONNECT_FAILED: "login_failed",
+}
+
 PARALLEL_UPDATES = 0
 
 
@@ -325,7 +341,45 @@ async def async_setup_entry(
         entities.append(ISYProgramLastFinishSensor(isy_data, program, device_info))
         entities.append(ISYProgramNextScheduledSensor(isy_data, program, device_info))
 
-    async_add_entities(entities)
+    async_add_entities([ISYEventStreamSensor(isy_data), *entities])
+
+
+class ISYEventStreamSensor(SensorEntity):
+    """Status of the event stream that delivers live updates.
+
+    Stays available while the stream is down, unlike every other entity.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "event_stream"
+
+    def __init__(self, isy_data: IsyData) -> None:
+        """Initialize the sensor on the eisy device."""
+        self._isy_data = isy_data
+        self._attr_options = sorted(set(EVENT_STREAM_STATES.values()))
+        self._attr_unique_id = f"{isy_data.uuid}_{EVENT_STREAM_UNIQUE_ID_SUFFIX}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, isy_data.uuid)})
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the current stream status."""
+        status = self._isy_data.controller_events.stream_status
+        return EVENT_STREAM_STATES.get(status) if status is not None else None
+
+    async def async_added_to_hass(self) -> None:
+        """Follow every status change."""
+        self.async_on_remove(
+            self._isy_data.controller_events.subscribe_stream_status(
+                self._on_stream_status
+            )
+        )
+
+    @callback
+    def _on_stream_status(self) -> None:
+        self.async_write_ha_state()
 
 
 class ISYSensorEntity(ISYNodeEntity, SensorEntity):

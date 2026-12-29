@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -27,6 +28,7 @@ from custom_components.udi_iox.binary_sensor import (
     ISYInsteonBinarySensorEntity,
     async_setup_entry,
 )
+from custom_components.udi_iox.entity import ISYSystemEntity
 from tests.conftest import isy_data_for
 
 
@@ -404,6 +406,13 @@ def insteon_binary_sensor_controller():
     return make_controller(make_load_result(nodes=make_insteon_binary_sensor_records()))
 
 
+def _node_entities_into(collected: list) -> Callable[[list], None]:
+    """``async_add_entities`` that leaves out the eisy's own sensors."""
+    return lambda entities: collected.extend(
+        e for e in entities if not isinstance(e, ISYSystemEntity)
+    )
+
+
 async def test_async_setup_entry_classifies_insteon_subnodes(
     insteon_binary_sensor_controller, hass
 ) -> None:
@@ -412,7 +421,7 @@ async def test_async_setup_entry_classifies_insteon_subnodes(
     isy_data = _build_isy_data(insteon_binary_sensor_controller)
     entry = _make_entry(isy_data)
     collected: list = []
-    await async_setup_entry(hass, entry, collected.extend)
+    await async_setup_entry(hass, entry, _node_entities_into(collected))
 
     by_address = {e._node.address: e for e in collected}
 
@@ -485,7 +494,7 @@ async def test_async_setup_entry_subnode_with_unknown_parent_logs_and_skips(
     entry = _make_entry(isy_data)
     collected: list = []
     with caplog.at_level(logging.ERROR):
-        await async_setup_entry(hass, entry, collected.extend)
+        await async_setup_entry(hass, entry, _node_entities_into(collected))
     assert any("no device was created for it" in r.message for r in caplog.records)
 
 
@@ -503,7 +512,7 @@ async def test_async_setup_entry_node_server_takes_non_insteon_branch(hass) -> N
     isy_data = _build_isy_data(controller)
     entry = _make_entry(isy_data)
     collected: list = []
-    await async_setup_entry(hass, entry, collected.extend)
+    await async_setup_entry(hass, entry, _node_entities_into(collected))
     assert len(collected) == 1
     assert isinstance(collected[0], ISYBinarySensorEntity)
     assert not isinstance(collected[0], ISYInsteonBinarySensorEntity)
@@ -522,7 +531,7 @@ async def test_async_setup_entry_skips_program_device_without_device_info(hass) 
     # Note: no isy_data.devices entry under "program_0010" — should skip.
     entry = _make_entry(isy_data)
     collected: list = []
-    await async_setup_entry(hass, entry, collected.extend)
+    await async_setup_entry(hass, entry, _node_entities_into(collected))
     assert collected == []
 
 
@@ -537,7 +546,7 @@ async def test_async_setup_entry_aux_property_creates_entity(hass) -> None:
     isy_data.aux_properties[Platform.BINARY_SENSOR].append((node, "DOF"))
     entry = _make_entry(isy_data)
     collected: list = []
-    await async_setup_entry(hass, entry, collected.extend)
+    await async_setup_entry(hass, entry, _node_entities_into(collected))
     assert len(collected) == 1
     e = collected[0]
     assert isinstance(e, ISYBinarySensorEntity)

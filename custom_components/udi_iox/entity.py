@@ -17,7 +17,6 @@ from pyisyox import (
     Folder,
     Group,
     Node,
-    NodeCommandError,
     NodeLifecycleAction,
     NodeLifecycleEvent,
     NodePropertyValue,
@@ -32,7 +31,7 @@ from pyisyox.constants import (
 from pyisyox.schema.editor import EditorRange
 from pyisyox.schema.nodedef import NodeDef
 
-from .const import DOMAIN
+from .const import COMMAND_ERRORS, DOMAIN
 from .editor_classification import range_for_control
 
 if TYPE_CHECKING:
@@ -452,7 +451,12 @@ class ISYGroupEntity(ISYEntity):
         groups; ``Group.rename`` posts ``nodeType: "group"`` so the
         server dispatches through the scene registry.
         """
-        await self._node.rename(name)
+        try:
+            await self._node.rename(name)
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(
+                f"Unable to rename {self._node.address}: {err}"
+            ) from err
 
 
 class ISYNodeEntity(ISYEntity):
@@ -634,7 +638,7 @@ class ISYNodeEntity(ISYEntity):
         self._validate_command(cmd_id)
         try:
             await self._node.send_command(cmd_id)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {cmd_id} to {self._node.address}: {err}"
             ) from err
@@ -652,7 +656,7 @@ class ISYNodeEntity(ISYEntity):
         params = (value,) if value is not None else ()
         try:
             await self._node.send_command(command, *params)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to send {command} to {self._node.address}: {err}"
             ) from err
@@ -665,7 +669,7 @@ class ISYNodeEntity(ISYEntity):
         """
         try:
             return await self._node.get_zwave_parameter(parameter)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(str(err)) from err
 
     async def async_set_zwave_parameter(
@@ -676,13 +680,18 @@ class ISYNodeEntity(ISYEntity):
         which is why CONFIG auto-fan-out is suppressed on Z-Wave."""
         try:
             await self._node.set_zwave_parameter(parameter, value, size)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(str(err)) from err
 
     async def async_rename_node(self, name: str) -> None:
         """Rename the node; controller emits ``NN`` lifecycle which
         triggers the reload-required Repair card."""
-        await self._node.rename(name)
+        try:
+            await self._node.rename(name)
+        except COMMAND_ERRORS as err:
+            raise HomeAssistantError(
+                f"Unable to rename {self._node.address}: {err}"
+            ) from err
 
     def _editor_range_for(self, control: str) -> EditorRange | None:
         """Write-side editor range for ``control``; ``None`` if unresolved.
@@ -768,3 +777,42 @@ class ISYProgramEntity(ISYEntity):
             attr["status_last_run"] = status.last_run_time
             attr["status_next_scheduled_run"] = status.next_scheduled_run_time
         return attr
+
+
+class ISYSystemEntity(Entity):
+    """Base for entities about the eisy itself rather than a node."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, isy_data: IsyData, unique_id_suffix: str) -> None:
+        """Attach the entity to the eisy device."""
+        self._isy_data = isy_data
+        self._attr_unique_id = f"{isy_data.uuid}_{unique_id_suffix}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, isy_data.uuid)})
+
+    @property
+    def available(self) -> bool:
+        """Whether the controller is connected."""
+        return self._isy_data.controller_events.ws_connected
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the connection, upgrade state and package list."""
+        await super().async_added_to_hass()
+        events = self._isy_data.controller_events
+        self.async_on_remove(events.subscribe_ws_status(self._on_ws_status))
+        self.async_on_remove(events.subscribe_system_update(self._on_system_update))
+
+    @callback
+    def _on_ws_status(self, connected: bool) -> None:
+        self.async_write_ha_state()
+
+    @callback
+    def _on_system_update(self) -> None:
+        self._update_attrs()
+        self.async_write_ha_state()
+
+    @callback
+    def _update_attrs(self) -> None:
+        """Read the current state from the controller."""
+        raise NotImplementedError

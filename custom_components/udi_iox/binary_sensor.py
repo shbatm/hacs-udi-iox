@@ -9,7 +9,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.const import STATE_ON, Platform
+from homeassistant.const import STATE_ON, EntityCategory, Platform
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -30,6 +30,8 @@ from .const import (
     _LOGGER,
     BINARY_SENSOR_DEVICE_TYPES_ISY,
     BINARY_SENSOR_DEVICE_TYPES_ZWAVE,
+    REBOOT_REQUIRED_UNIQUE_ID_SUFFIX,
+    SAFE_MODE_UNIQUE_ID_SUFFIX,
     SUBNODE_CLIMATE_COOL,
     SUBNODE_CLIMATE_HEAT,
     SUBNODE_DUSK_DAWN,
@@ -45,6 +47,7 @@ from .entity import (
     ISYGroupEntity,
     ISYNodeEntity,
     ISYProgramEntity,
+    ISYSystemEntity,
     NodeEventType,
     _group_device_info,
     _resolve_device_info,
@@ -255,7 +258,9 @@ async def async_setup_entry(
                 device_info=_group_device_info(isy_data, group, devices),
             )
         )
-    async_add_entities(entities)
+    async_add_entities(
+        [ISYRebootRequiredSensor(isy_data), ISYSafeModeSensor(isy_data), *entities]
+    )
 
 
 def _detect_device_type_and_class(
@@ -637,3 +642,37 @@ class ISYGroupBinarySensorEntity(ISYGroupEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """True iff any member node is currently on."""
         return self._node.group_any_on
+
+
+class ISYRebootRequiredSensor(ISYSystemEntity, BinarySensorEntity):
+    """On when the eisy needs a reboot to finish an upgrade."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "reboot_required"
+
+    def __init__(self, isy_data: IsyData) -> None:
+        """Initialize the sensor."""
+        super().__init__(isy_data, REBOOT_REQUIRED_UNIQUE_ID_SUFFIX)
+        self._update_attrs()
+
+    @callback
+    def _update_attrs(self) -> None:
+        self._attr_is_on = self._isy_data.controller_events.reboot_required
+
+
+class ISYSafeModeSensor(ISYSystemEntity, BinarySensorEntity):
+    """On when IoX reports that it is in safe mode."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "safe_mode"
+
+    def __init__(self, isy_data: IsyData) -> None:
+        """Initialize the sensor."""
+        super().__init__(isy_data, SAFE_MODE_UNIQUE_ID_SUFFIX)
+        self._update_attrs()
+
+    @callback
+    def _update_attrs(self) -> None:
+        self._attr_is_on = self._isy_data.controller_events.safe_mode

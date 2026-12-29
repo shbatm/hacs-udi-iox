@@ -57,6 +57,43 @@ def _patch_validate(uuid: str = "test-uuid", **kwargs):
     )
 
 
+OPTIONS = {
+    "ignore_string": "{IGNORE ME}",
+    "sensor_string": "sensor",
+    "restore_light_state": False,
+    "enable_variables": True,
+    "enable_programs": True,
+    "enable_networking": False,
+}
+
+
+def _patch_setup():
+    return patch(
+        "custom_components.udi_iox.async_setup_entry", AsyncMock(return_value=True)
+    )
+
+
+async def _finish_user_flow(hass, flow_id: str) -> None:
+    """The user fixes the problem and still gets an entry."""
+    configure = hass.config_entries.flow.async_configure
+    with _patch_validate("fixed-uuid"), _patch_setup():
+        result = await configure(flow_id, _build_user_input())
+        assert result["step_id"] == "options"
+        result = await configure(flow_id, OPTIONS)
+        await hass.async_block_till_done()
+    assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "fixed-uuid"
+
+
+async def _finish_entry_flow(hass, flow_id: str, user_input: dict, reason: str) -> None:
+    """The user fixes the problem and reauth or reconfigure succeeds."""
+    with _patch_validate("reauth-uuid"), _patch_setup():
+        result = await hass.config_entries.flow.async_configure(flow_id, user_input)
+        await hass.async_block_till_done()
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == reason
+
+
 # --- happy paths ------------------------------------------------------
 
 
@@ -98,7 +135,7 @@ async def test_user_step_advances_to_options_step(hass) -> None:
     schema = result["data_schema"]
     defaults = {field.schema: field.default() for field in schema.schema}
     assert defaults["enable_variables"] is True
-    assert defaults["enable_programs"] is True
+    assert defaults["enable_programs"] is False
     assert defaults["enable_networking"] is False
     assert defaults["restore_light_state"] is False
     assert defaults["sensor_string"] == "{SENSOR}"
@@ -136,6 +173,7 @@ async def test_options_step_creates_entry_with_data_and_options(hass) -> None:
         )
         await hass.async_block_till_done()
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "portal-uuid"
     assert result["data"][CONF_USERNAME] == "admin@example.com"
     assert result["options"]["enable_programs"] is False
     assert result["options"]["enable_networking"] is True
@@ -163,7 +201,7 @@ async def test_options_step_round_trips_non_default_toggles(hass) -> None:
                 "sensor_string": "binary",
                 "restore_light_state": True,  # flipped from default
                 "enable_variables": False,  # flipped from default
-                "enable_programs": False,  # flipped from default
+                "enable_programs": True,  # flipped from default
                 "enable_networking": True,  # flipped from default
             },
         )
@@ -172,7 +210,7 @@ async def test_options_step_round_trips_non_default_toggles(hass) -> None:
     opts = result["options"]
     assert opts["restore_light_state"] is True
     assert opts["enable_variables"] is False
-    assert opts["enable_programs"] is False
+    assert opts["enable_programs"] is True
     assert opts["enable_networking"] is True
     assert opts["ignore_string"] == "{HIDE}"
     assert opts["sensor_string"] == "binary"
@@ -228,6 +266,7 @@ async def test_ssdp_discovery_walks_both_steps_to_create_entry(hass) -> None:
         )
         await hass.async_block_till_done()
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "ssdp-uuid"
     assert result["data"][CONF_USERNAME] == "admin@example.com"
 
 
@@ -282,6 +321,7 @@ async def test_invalid_auth_surfaces_error_on_password(hass) -> None:
         )
     assert result["type"] == data_entry_flow.FlowResultType.FORM
     assert result["errors"] == {CONF_PASSWORD: "invalid_auth"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_cannot_connect_surfaces_base_error(hass) -> None:
@@ -296,6 +336,7 @@ async def test_cannot_connect_surfaces_base_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "cannot_connect"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_invalid_host_surfaces_base_error(hass) -> None:
@@ -310,6 +351,7 @@ async def test_invalid_host_surfaces_base_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "invalid_host"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_unknown_exception_surfaces_unknown_error(hass) -> None:
@@ -324,6 +366,7 @@ async def test_unknown_exception_surfaces_unknown_error(hass) -> None:
             flow["flow_id"], _build_user_input()
         )
     assert result["errors"] == {"base": "unknown"}
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 # --- validate_input ---------------------------------------------------
@@ -384,6 +427,7 @@ async def test_user_step_translates_connect_errors(
     assert result["step_id"] == "user"
     assert result["errors"] == errors
     stop.assert_awaited_once()
+    await _finish_user_flow(hass, flow["flow_id"])
 
 
 async def test_ssdp_aborts_when_existing_entry_is_ignored(hass) -> None:
@@ -427,16 +471,16 @@ async def test_dhcp_rediscovery_preserves_existing_port(hass) -> None:
     assert entry.data[CONF_HOST] == "http://5.6.7.8:9090"
 
 
-async def test_ssdp_discovery_uses_https_port_for_https_scheme(hass) -> None:
-    """An https:// SSDP URL with no explicit port defaults to HTTPS_PORT
-    ."""
-    info = _ssdp_info(host="9.9.9.9")
-    info.ssdp_location = "https://9.9.9.9/desc.xml"
-    info.upnp[ssdp.ATTR_UPNP_PRESENTATION_URL] = "https://9.9.9.9/"
+async def test_ssdp_discovery_prefills_the_api_address(hass) -> None:
+    """The eisy announces http on port 8080, but its API is https on 443."""
     result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_SSDP}, data=info
+        DOMAIN,
+        context={"source": config_entries.SOURCE_SSDP},
+        data=_ssdp_info(host="9.9.9.9"),
     )
     assert result["type"] == data_entry_flow.FlowResultType.FORM
+    host = next(k for k in result["data_schema"].schema if k == CONF_HOST)
+    assert host.default() == "https://9.9.9.9:443"
 
 
 async def test_validate_input_rejects_non_http_scheme(hass) -> None:
@@ -489,7 +533,7 @@ _UUID = "00:21:b9:01:23:45"
 
 def _ssdp_info(model_version: str = "6.0.4", host: str = "1.2.3.4") -> SimpleNamespace:
     return SimpleNamespace(
-        ssdp_location=f"https://{host}:443/desc",
+        ssdp_location=f"http://{host}:8080/desc",
         upnp={
             ssdp.ATTR_UPNP_FRIENDLY_NAME: "eisy Controller",
             ssdp.ATTR_UPNP_UDN: f"uuid:{_UUID}",
@@ -645,6 +689,13 @@ async def test_reauth_flow_translates_connect_errors(
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == errors
     stop.assert_awaited_once()
+    await _finish_entry_flow(
+        hass,
+        flow["flow_id"],
+        {CONF_USERNAME: "x@example.com", CONF_PASSWORD: "fixed"},
+        "reauth_successful",
+    )
+    assert entry.data[CONF_PASSWORD] == "fixed"
 
 
 # --- reconfigure --------------------------------------------------------
@@ -730,6 +781,13 @@ async def test_reconfigure_translates_connect_errors(
     assert result["step_id"] == "reconfigure"
     assert result["errors"] == errors
     assert dict(entry.data) == before
+    await _finish_entry_flow(
+        hass,
+        result["flow_id"],
+        {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        "reconfigure_successful",
+    )
+    assert entry.data[CONF_HOST] == "https://192.0.2.10:443"
 
 
 async def test_reconfigure_requires_url_scheme(hass) -> None:
@@ -739,6 +797,12 @@ async def test_reconfigure_requires_url_scheme(hass) -> None:
         {CONF_HOST: "192.0.2.10", CONF_USERNAME: "me@example.com"},
     )
     assert result["errors"] == {"base": "invalid_host"}
+    await _finish_entry_flow(
+        hass,
+        result["flow_id"],
+        {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        "reconfigure_successful",
+    )
 
 
 # --- options flow -----------------------------------------------------
@@ -749,6 +813,7 @@ async def test_options_flow(hass) -> None:
     from custom_components.udi_iox.const import (
         CONF_ENABLE_NETWORKING,
         CONF_ENABLE_PROGRAMS,
+        CONF_ENABLE_UPGRADE,
         CONF_ENABLE_VARIABLES,
         CONF_IGNORE_STRING,
         CONF_RESTORE_LIGHT_STATE,
@@ -771,9 +836,58 @@ async def test_options_flow(hass) -> None:
         CONF_ENABLE_VARIABLES: False,
         CONF_ENABLE_PROGRAMS: True,
         CONF_ENABLE_NETWORKING: True,
+        CONF_ENABLE_UPGRADE: True,
     }
     result = await hass.config_entries.options.async_configure(
         form["flow_id"], submitted
     )
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert entry.options == submitted
+
+
+@pytest.mark.parametrize(("changed", "reloads"), [(True, 1), (False, 0)])
+async def test_options_flow_reloads_on_change(
+    hass, changed: bool, reloads: int
+) -> None:
+    """Options are read during setup, so a change needs a reload."""
+    options = {
+        "ignore_string": "{IGNORE ME}",
+        "sensor_string": "{SENSOR}",
+        "restore_light_state": False,
+        "enable_variables": True,
+        "enable_programs": True,
+        "enable_networking": False,
+        "enable_upgrade": False,
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="opt-uuid", data=_build_user_input(), options=options
+    )
+    entry.add_to_hass(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**options, "enable_programs": not changed}
+        )
+    assert reload.call_count == reloads
+
+
+@pytest.mark.parametrize(
+    ("options", "shown"),
+    [
+        ({}, True),
+        ({"enable_programs": False}, False),
+        ({"enable_programs": True}, True),
+    ],
+)
+async def test_options_flow_shows_what_is_in_use(
+    hass, options: dict, shown: bool
+) -> None:
+    """An entry without a saved value still has its programs. The form must
+    not offer to turn them off when another option is changed."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="opt-uuid", data=_build_user_input(), options=options
+    )
+    entry.add_to_hass(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {field.schema: field.default() for field in flow["data_schema"].schema}
+    assert defaults["enable_programs"] is shown

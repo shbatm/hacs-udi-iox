@@ -10,8 +10,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyisyox import Node, NodeCommandError, Program
+from pyisyox import Node, Program
 
+from .const import COMMAND_ERRORS
 from .entity import (
     ISYNodeEntity,
     ISYProgramEntity,
@@ -74,7 +75,7 @@ class ISYLockEntity(ISYNodeEntity, LockEntity):
         """Send the lock command."""
         try:
             await self._node.secure_lock()
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to lock device {self._node.address}: {err}"
             ) from err
@@ -83,7 +84,7 @@ class ISYLockEntity(ISYNodeEntity, LockEntity):
         """Send the unlock command."""
         try:
             await self._node.secure_unlock()
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to unlock device {self._node.address}: {err}"
             ) from err

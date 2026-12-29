@@ -2,6 +2,7 @@
 
 import logging
 
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.climate import (
     FAN_AUTO,
@@ -56,11 +57,22 @@ from homeassistant.const import (
     UnitOfVolumeFlowRate,
     UnitOfVolumetricFlux,
 )
+from pyisyox import AuthError, ClientError, NodeCommandError
 from pyisyox.constants import (
     DEV_BL_ADDR,
     DEV_CMD_MEMORY_WRITE,
     PROP_ON_LEVEL,
     PROP_RAMP_RATE,
+)
+
+#: What a command can raise: the controller refused it, answered with an
+#: HTTP error, rejected the login, or couldn't be reached.
+COMMAND_ERRORS = (
+    AiohttpClientError,
+    AuthError,
+    ClientError,
+    NodeCommandError,
+    TimeoutError,
 )
 
 _LOGGER = logging.getLogger(__package__)
@@ -70,6 +82,7 @@ DOMAIN = "udi_iox"
 MANUFACTURER = "Universal Devices, Inc"
 
 CONF_ENABLE_NETWORKING = "enable_networking"
+CONF_ENABLE_UPGRADE = "enable_upgrade"
 CONF_ENABLE_PROGRAMS = "enable_programs"
 CONF_ENABLE_VARIABLES = "enable_variables"
 CONF_IGNORE_STRING = "ignore_string"
@@ -87,8 +100,12 @@ DEFAULT_SENSOR_STRING = "{SENSOR}"
 DEFAULT_RESTORE_LIGHT_STATE = False
 DEFAULT_PROGRAM_STRING = "HA."
 DEFAULT_ENABLE_VARIABLES = True
-DEFAULT_ENABLE_PROGRAMS = True
+#: For new entries. An entry without a saved value was set up when programs
+#: were on by default, and keeps them: see ``LEGACY_ENABLE_PROGRAMS``.
+DEFAULT_ENABLE_PROGRAMS = False
+LEGACY_ENABLE_PROGRAMS = True
 DEFAULT_ENABLE_NETWORKING = False
+DEFAULT_ENABLE_UPGRADE = False
 
 KEY_ACTIONS = "actions"
 KEY_STATUS = "status"
@@ -149,9 +166,16 @@ PLATFORMS = {
     *PROGRAM_DEVICE_PLATFORMS,
     *ROOT_NODE_PLATFORMS,
     *VARIABLE_PLATFORMS,
+    Platform.UPDATE,
 }
 
 ISY_CONF_UUID = "uuid"
+
+EVENT_STREAM_UNIQUE_ID_SUFFIX = "event_stream"
+REBOOT_REQUIRED_UNIQUE_ID_SUFFIX = "reboot_required"
+REBOOT_UNIQUE_ID_SUFFIX = "reboot"
+SAFE_MODE_UNIQUE_ID_SUFFIX = "safe_mode"
+SYSTEM_UPDATE_UNIQUE_ID_SUFFIX = "system_update"
 
 # Special Subnodes for some Insteon Devices
 SUBNODE_CLIMATE_COOL = 2
@@ -563,7 +587,6 @@ BINARY_SENSOR_DEVICE_TYPES_ZWAVE = {
 
 
 SCHEME_HTTP = "http"
-HTTP_PORT = 80
 SCHEME_HTTPS = "https"
 HTTPS_PORT = 443
 

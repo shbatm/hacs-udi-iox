@@ -14,10 +14,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pyisyox import Node, NodeCommandError, Program
+from pyisyox import Node, Program
 from pyisyox.constants import CMD_OFF, CMD_ON, PROP_ON_LEVEL
 
-from .const import UOM_8_BIT_RANGE
+from .const import COMMAND_ERRORS, UOM_8_BIT_RANGE
 from .entity import (
     ISYNodeEntity,
     ISYProgramEntity,
@@ -89,7 +89,7 @@ class ISYCoverEntity(ISYNodeEntity, CoverEntity):
         """Send the open cover command."""
         try:
             await self._node.send_command(CMD_ON)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to open the cover {self._node.address}: {err}"
             ) from err
@@ -98,7 +98,7 @@ class ISYCoverEntity(ISYNodeEntity, CoverEntity):
         """Send the close cover command."""
         try:
             await self._node.send_command(CMD_OFF)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to close the cover {self._node.address}: {err}"
             ) from err
@@ -120,7 +120,7 @@ class ISYCoverEntity(ISYNodeEntity, CoverEntity):
             position = round(position * 255.0 / 100.0)
         try:
             await self._node.set_on_level(position)
-        except NodeCommandError as err:
+        except COMMAND_ERRORS as err:
             raise HomeAssistantError(
                 f"Unable to set cover {self._node.address} position: {err}"
             ) from err
