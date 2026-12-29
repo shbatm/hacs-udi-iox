@@ -21,6 +21,7 @@ from homeassistant.const import (
     CONF_USERNAME,
     CONF_VERIFY_SSL,
 )
+from homeassistant.helpers.selector import TextSelector, TextSelectorType
 from homeassistant.helpers.service_info import ssdp
 from pyisyox import AuthError, ClientError, Controller, HTTPError
 from pytest_homeassistant.common import MockConfigEntry
@@ -65,6 +66,18 @@ async def test_user_step_form_renders(hass) -> None:
     assert result["type"] == data_entry_flow.FlowResultType.FORM
     assert result["step_id"] == "user"
     assert result["errors"] == {}
+
+
+def _assert_password_selector(result: dict) -> None:
+    """The password field is declared as a password."""
+    field = result["data_schema"].schema[CONF_PASSWORD]
+    assert isinstance(field, TextSelector)
+    assert field.config["type"] == TextSelectorType.PASSWORD
+
+
+async def test_password_fields_use_password_selector(hass) -> None:
+    _assert_password_selector(await _start_user_flow(hass))
+    _assert_password_selector(await _add_entry(hass).start_reauth_flow(hass))
 
 
 async def test_user_step_advances_to_options_step(hass) -> None:
