@@ -17,6 +17,7 @@ from pyisyox import (
     ClassificationResult,
     ControllablePlatform,
     Controller,
+    Group,
     Node,
     Program,
     Variable,
@@ -407,6 +408,37 @@ def _generate_device_info(
     )
 
 
+def _categorize_groups(
+    isy_data: IsyData,
+    groups: dict[str, Group],
+    ignore_identifier: str,
+    sensor_identifier: str,
+) -> None:
+    """Pick the platform of each scene."""
+    for group in groups.values():
+        if ignore_identifier in group.name:
+            continue
+        # User-forced sensor classification: a marked scene becomes a
+        # read-only binary_sensor instead of the default switch. Mirrors
+        # the node short-circuit in _categorize_nodes. Explicit marker wins
+        # over the capability-derived routing below (hacs-udi-iox#84).
+        if sensor_identifier in group.name:
+            isy_data.group_sensors.append(group)
+            continue
+        # Capability-derived scene platform (hacs-udi-iox#86), using the
+        # pyisyox link-target bits:
+        #  * no state-maintained member  -> button (one-shot activate)
+        #  * else, any dimmable member   -> on/off light
+        #  * else                        -> switch (the default)
+        if not group.has_state_target:
+            isy_data.group_buttons.append(group)
+            continue
+        if group.has_dimmable_members:
+            isy_data.group_lights.append(group)
+            continue
+        isy_data.groups.append(group)
+
+
 def _categorize_nodes(
     isy_data: IsyData,
     nodes: dict[str, Node],
@@ -428,28 +460,9 @@ def _categorize_nodes(
     sensor_identifier = isy_options.get(CONF_SENSOR_STRING, DEFAULT_SENSOR_STRING)
 
     # Groups (scenes) come from controller.groups, not the node dict.
-    for group in controller.groups.values():
-        if ignore_identifier in group.name:
-            continue
-        # User-forced sensor classification: a marked scene becomes a
-        # read-only binary_sensor instead of the default switch. Mirrors
-        # the node short-circuit below. Explicit marker wins over the
-        # capability-derived routing below (hacs-udi-iox#84).
-        if sensor_identifier in group.name:
-            isy_data.group_sensors.append(group)
-            continue
-        # Capability-derived scene platform (hacs-udi-iox#86), using the
-        # pyisyox link-target bits:
-        #  * no state-maintained member  -> button (one-shot activate)
-        #  * else, any dimmable member   -> on/off light
-        #  * else                        -> switch (the default)
-        if not group.has_state_target:
-            isy_data.group_buttons.append(group)
-            continue
-        if group.has_dimmable_members:
-            isy_data.group_lights.append(group)
-            continue
-        isy_data.groups.append(group)
+    _categorize_groups(
+        isy_data, controller.groups, ignore_identifier, sensor_identifier
+    )
 
     for node in nodes.values():
         if ignore_identifier in node.name:
@@ -710,6 +723,19 @@ def _categorize_program_devices(
         if any(path.startswith(prefix) for prefix in legacy_prefixes):
             continue
         isy_data.program_devices.append(program)
+
+
+def _categorize_all_programs(
+    isy_data: IsyData, programs: dict[str, Program], ignore_identifier: str
+) -> None:
+    """Sort programs into platform entities and program devices."""
+    _categorize_programs(isy_data, programs, ignore_identifier=ignore_identifier)
+    _categorize_program_devices(
+        isy_data,
+        programs,
+        program_prefix=DEFAULT_PROGRAM_STRING,
+        ignore_identifier=ignore_identifier,
+    )
 
 
 def _categorize_variables(

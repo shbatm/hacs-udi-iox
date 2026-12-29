@@ -12,7 +12,7 @@ Home Assistant custom integration for **Universal Devices eisy** controllers run
 - **Suggested areas:** taken from your folders in IoX.
 - **More device types without updates:** Z-Wave, Zigbee, Matter and PG3 plugin devices are set up from what the controller says about them, not from a fixed list.
 - **Device settings as entities:** On Level, Ramp Rate, Backlight, Z-Wave parameters and more.
-- **Live updates:** over one WebSocket connection. When devices are added, removed or renamed on the controller, a Repair card offers to reload.
+- **Live updates:** over one WebSocket connection. Edited scenes and programs update by themselves. When devices, scenes or programs are added, removed or renamed on the controller, a Repair card offers to reload.
 - **Controller status:** updates, reboot, safe mode and connection state. See [Your eisy in Home Assistant](#your-eisy-in-home-assistant).
 
 [`docs/coexistence-with-core.md`](docs/coexistence-with-core.md) compares the two per platform.

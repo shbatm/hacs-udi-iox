@@ -64,7 +64,7 @@ For sensors that have *both* a stateful binary surface (leak / motion / opening)
 - Entities flip to `unavailable` when the WS drops, recover on reconnect
 
 ### Repair-card lifecycle UX
-New / removed / renamed devices on the controller surface as Repair cards prompting a reload, instead of being silently missed.
+New / removed / renamed devices, scenes and programs on the controller surface as Repair cards prompting a reload, instead of being silently missed. Edited scenes and programs update without a reload.
 
 ## Migration from core's keypad sensors
 

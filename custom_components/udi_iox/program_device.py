@@ -142,6 +142,11 @@ class ISYProgramDeviceEntity(ISYEntity):
         )
         del self._attr_name
 
+    @property
+    def available(self) -> bool:
+        """Unavailable when the controller couldn't load the program."""
+        return super().available and self._node.loaded
+
     async def async_added_to_hass(self) -> None:
         """Subscribe to program-status frames + WS-health flips.
 
@@ -153,6 +158,9 @@ class ISYProgramDeviceEntity(ISYEntity):
         program: Program = self._node
         self.async_on_remove(
             events.subscribe_program(program.address, self._on_program_status)
+        )
+        self.async_on_remove(
+            events.subscribe_refreshed(program.address, self.async_write_ha_state)
         )
         self.async_on_remove(events.subscribe_ws_status(self._on_ws_status))
 

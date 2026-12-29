@@ -304,6 +304,17 @@
           }
         }
       }
+    },
+    "programs_reload_required": {
+      "title": "Programs changed on the controller; reload required",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Reload {title}?",
+            "description": "Programs were added, renamed or deleted on the controller. Reload to update their entities?"
+          }
+        }
+      }
     }
   }
 }

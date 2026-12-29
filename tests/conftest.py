@@ -333,6 +333,7 @@ class _StubControllerEvents:
     subscribe_ws_status = _noop_unsub
     subscribe_system_update = _noop_unsub
     subscribe_program = _noop_unsub
+    subscribe_refreshed = _noop_unsub
     subscribe_variable = _noop_unsub
 
 
