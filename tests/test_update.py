@@ -176,6 +176,47 @@ async def test_update_state(
     assert update.attributes["latest_version"] == latest
 
 
+@pytest.mark.parametrize(
+    "packages",
+    [
+        {
+            "isy": make_package_record(
+                "isy", "6.1.2_33", description=IOX_NOTES, running_version="6.0.5"
+            )
+        }
+    ],
+)
+@pytest.mark.parametrize("platforms", [[Platform.UPDATE, Platform.BINARY_SENSOR]])
+async def test_installed_but_not_running(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """The package list shows the new version while the old one still runs."""
+    entry = init_integration
+    update = _update(hass, entry)
+    assert update.state == "on"
+    assert update.attributes["installed_version"] == "6.0.5"
+    assert update.attributes["latest_version"] == "6.1.2_33"
+    assert "still runs 6.0.5" in update.attributes["release_summary"]
+    assert _state(hass, entry, "binary_sensor", "reboot_required").state == "on"
+
+    entity = hass.data["entity_components"]["update"].get_entity(update.entity_id)
+    notes = await entity.async_release_notes()
+    assert notes.startswith("## IoX 6.0.5 → 6.1.2_33")
+    assert "### 6.1.2_14" in notes
+
+
+@pytest.mark.parametrize("platforms", [[Platform.UPDATE, Platform.BINARY_SENSOR]])
+async def test_no_upgrade_state_means_no_reboot(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """IoX 6.1.2_33 sends no upgrade state after a clean start."""
+    entry = init_integration
+    stream = _use_stream(entry)
+    stream._notify(EventStreamStatus.CONNECTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _state(hass, entry, "binary_sensor", "reboot_required").state == "off"
+
+
 async def test_notes_without_headings_are_shortened(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
@@ -370,6 +411,21 @@ async def test_install_refused_by_state(
             await _install(hass, init_integration)
         upgrade.assert_not_called()
         init_integration.runtime_data.controller_events.stop()
+
+
+@pytest.mark.parametrize(
+    "packages",
+    [{"isy": make_package_record("isy", "6.1.2_33", running_version="6.0.5")}],
+)
+async def test_install_refused_while_another_version_runs(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    with (
+        patch.object(Controller, "upgrade_system", AsyncMock()) as upgrade,
+        pytest.raises(HomeAssistantError, match="Reboot the eisy"),
+    ):
+        await _install(hass, init_integration)
+    upgrade.assert_not_called()
 
 
 @pytest.mark.parametrize(

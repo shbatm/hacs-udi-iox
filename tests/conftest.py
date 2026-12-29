@@ -321,6 +321,7 @@ class _StubControllerEvents:
     # test flips this to False explicitly.
     stream_live = True
     upgrade_action = None
+    reboot_required = None
 
     @staticmethod
     def _noop_unsub(*_args: object, **_kwargs: object):  # type: ignore[no-untyped-def]

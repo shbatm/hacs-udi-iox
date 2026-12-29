@@ -96,7 +96,7 @@ def _new_release_notes(package: PackageRecord) -> str:
             notes = f"{notes[:_MAX_UNVERSIONED_NOTES].rstrip()}…"
         return html.escape(notes, quote=False)
 
-    installed = _version_key(package.current_version)
+    installed = _version_key(_running(package))
     sections: list[str] = []
     for index, heading in enumerate(headings):
         if _version_key(heading["version"]) <= installed:
@@ -133,9 +133,13 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
 
     @property
     def _pending(self) -> list[PackageRecord]:
-        """Packages with an update, IoX first."""
+        """Packages with an update or an unfinished one, IoX first."""
         return sorted(
-            (p for p in self._isy_data.root.packages.values() if p.update_available),
+            (
+                p
+                for p in self._isy_data.root.packages.values()
+                if p.update_available or not p.is_running
+            ),
             key=lambda package: (package.name != IOX_PACKAGE, package.name),
         )
 
@@ -158,8 +162,14 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
             self._attr_latest_version = None
             return
 
-        self._attr_installed_version = iox.current_version
+        self._attr_installed_version = _running(iox)
         self._attr_latest_version = iox.available_version or iox.current_version
+        if not iox.is_running:
+            self._attr_release_summary = (
+                f"The eisy installed {iox.current_version}, but still runs "
+                f"{iox.running_version}. Reboot it to finish the upgrade."
+            )
+            return
         others = [package for package in self._pending if package is not iox]
         if not others:
             return
@@ -188,7 +198,7 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
         Home Assistant itself refuses this while ``in_progress`` is on.
         """
         events = self._isy_data.controller_events
-        if events.upgrade_action == SystemUpgradeAction.REBOOT_REQUIRED:
+        if events.reboot_required:
             raise HomeAssistantError(
                 "Reboot the eisy to finish the previous upgrade first"
             )
@@ -204,12 +214,20 @@ class ISYSystemUpdateEntity(ISYSystemEntity, UpdateEntity):
         """Notes of every package that would be upgraded."""
         return (
             "\n\n".join(
-                f"## {_name(package)} {package.current_version} → "
-                f"{package.available_version}\n\n{_new_release_notes(package)}".strip()
+                f"## {_name(package)} {_running(package)} → "
+                f"{package.available_version or package.current_version}\n\n"
+                f"{_new_release_notes(package)}".strip()
                 for package in self._pending
             )
             or None
         )
+
+
+def _running(package: PackageRecord) -> str:
+    """Version in use, which an unfinished upgrade leaves behind."""
+    if package.is_running or package.running_version is None:
+        return package.current_version
+    return package.running_version
 
 
 def _name(package: PackageRecord) -> str:

@@ -38,6 +38,7 @@ from pyisyox import (
     SystemEventControl,
     SystemUpgradeAction,
 )
+from pyisyox.client import IOX_PACKAGE
 from pyisyox.constants import EventStreamStatus
 
 from .const import _LOGGER, DOMAIN
@@ -357,6 +358,20 @@ class IsyControllerEvents:
         return self._upgrade_action
 
     @property
+    def reboot_required(self) -> bool | None:
+        """Whether an upgrade needs a reboot, ``None`` before the first connect.
+
+        The controller reports its last upgrade state on connect. Some IoX
+        versions send nothing if there is none, which means no reboot either.
+        """
+        iox = self.isy_data.root.packages.get(IOX_PACKAGE)
+        if self._upgrade_action == SystemUpgradeAction.REBOOT_REQUIRED or (
+            iox is not None and not iox.is_running
+        ):
+            return True
+        return False if self._was_live else None
+
+    @property
     def stream_status(self) -> EventStreamStatus | None:
         """Raw stream status, or ``None`` without a WebSocket."""
         ws = self.isy_data.root.websocket
@@ -611,12 +626,12 @@ class IsyControllerEvents:
             if self.stream_status == EventStreamStatus.INITIALIZING:
                 self._replayed_upgrade_action = None
             return
+        was_live, self._was_live = self._was_live, True
         self._set_upgrade_action(self._replayed_upgrade_action)
         # The package list was loaded during setup. After a reconnect the
         # controller may have been upgraded or rebooted.
-        if self._was_live or not self.isy_data.root.packages:
+        if was_live or not self.isy_data.root.packages:
             self._refresh_packages()
-        self._was_live = True
 
     @callback
     def _on_system_upgrade(self, action: str) -> None:
