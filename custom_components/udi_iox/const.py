@@ -153,6 +153,8 @@ PLATFORMS = {
 
 ISY_CONF_UUID = "uuid"
 
+EVENT_STREAM_UNIQUE_ID_SUFFIX = "event_stream"
+
 # Special Subnodes for some Insteon Devices
 SUBNODE_CLIMATE_COOL = 2
 SUBNODE_CLIMATE_HEAT = 3

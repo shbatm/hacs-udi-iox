@@ -1,4 +1,70 @@
 # serializer version: 1
+# name: test_sensor_entities[sensor.eisy_local_event_stream-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'connected',
+        'connecting',
+        'disconnected',
+        'login_failed',
+        'syncing',
+      ]),
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': None,
+    'device_class': None,
+    'device_id': <DeviceEntry identifiers=[('udi_iox', 'aa:bb:cc:dd:ee:ff')]>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.eisy_local_event_stream',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Event stream',
+    'options': dict({
+    }),
+    'original_device_class': <SensorDeviceClass.ENUM: 'enum'>,
+    'original_icon': None,
+    'original_name': 'Event stream',
+    'platform': 'udi_iox',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'event_stream',
+    'unique_id': 'aa:bb:cc:dd:ee:ff_event_stream',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_sensor_entities[sensor.eisy_local_event_stream-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'eisy.local Event stream',
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'connected',
+        'connecting',
+        'disconnected',
+        'login_failed',
+        'syncing',
+      ]),
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.eisy_local_event_stream',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'unknown',
+  })
+# ---
 # name: test_sensor_entities[sensor.fanlinc_lamp_responding-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([

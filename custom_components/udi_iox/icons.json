@@ -1,4 +1,16 @@
 {
+  "entity": {
+    "sensor": {
+      "event_stream": {
+        "default": "mdi:lan-pending",
+        "state": {
+          "connected": "mdi:lan-connect",
+          "disconnected": "mdi:lan-disconnect",
+          "login_failed": "mdi:account-alert"
+        }
+      }
+    }
+  },
   "services": {
     "delete_zwave_lock_user_code": {
       "service": "mdi:lock-remove"

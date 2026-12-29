@@ -98,6 +98,10 @@ If your eisy gets a new IP address or hostname, go to **Settings → Devices & S
 
 If you change your Universal Devices portal password the integration will detect the failed login the next time it has to sign in and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
 
+### Event stream status
+
+The eisy device has a diagnostic **Event stream** sensor that shows the live connection to the controller: `connecting`, `syncing`, `connected`, `disconnected` or `login_failed`. It changes right away and stays available while the eisy is offline, so you can use it in an automation that alerts you. Other entities become unavailable only after 90 seconds without a connection.
+
 ## Automations on button presses
 
 Insteon KeypadLinc buttons (and any nodedef with a `cmds.sends` list —
