@@ -209,7 +209,7 @@ def _async_get_or_create_isy_device_in_registry(
         identifiers={(DOMAIN, controller.config.uuid)},
         manufacturer=MANUFACTURER,
         name=_controller_label(controller, host),
-        sw_version=controller.config.version,
+        sw_version=controller.firmware_version,
         configuration_url=host,
     )
 
@@ -227,7 +227,7 @@ def _create_service_device_info(
         },
         manufacturer=MANUFACTURER,
         name=f"{_controller_label(controller, host)} {name}",
-        sw_version=controller.config.version,
+        sw_version=controller.firmware_version,
         configuration_url=host,
         entry_type=DeviceEntryType.SERVICE,
     )
