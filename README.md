@@ -92,7 +92,7 @@ All of these are revisitable at any time via **Settings → Devices & Services �
 
 ### Reauthentication
 
-If you change your Universal Devices portal password the integration will detect the failed login on the next refresh and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
+If you change your Universal Devices portal password the integration will detect the failed login the next time it has to sign in and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
 
 ## Automations on button presses
 

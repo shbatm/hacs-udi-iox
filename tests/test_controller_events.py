@@ -17,15 +17,18 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers import issue_registry as ir
-from pyisyox import Event, NodeLifecycleEvent
+from pyisyox import Event, NodeLifecycleEvent, WebSocketEventStream
+from pyisyox.constants import EventStreamStatus
 from pyisyox.testing import (
     fire_event,
     fire_lifecycle,
     make_controller,
     make_load_result,
 )
-from pytest_homeassistant.common import async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.udi_iox.const import DOMAIN
 from custom_components.udi_iox.controller_events import IsyControllerEvents
@@ -432,8 +435,6 @@ async def test_ws_disconnect_debounced_then_recovers_without_flip(hass, events):
     """A brief disconnect that recovers inside the 90 s window must NOT
     flip entities to unavailable — listeners stay silent, ws_connected
     stays True."""
-    from pyisyox.constants import EventStreamStatus
-
     seen: list[bool] = []
     events.subscribe_ws_status(seen.append)
     assert events.ws_connected is True
@@ -455,7 +456,6 @@ async def test_ws_disconnect_past_debounce_flips_unavailable(hass, events):
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
-    from pyisyox.constants import EventStreamStatus
 
     from custom_components.udi_iox.controller_events import (
         WS_UNAVAILABLE_DEBOUNCE_SECONDS,
@@ -486,8 +486,6 @@ async def test_ws_repeat_disconnect_frames_dont_reschedule_timer(hass, events):
     """Multiple non-CONNECTED frames during a slow reconnect mustn't
     push the unavailable deadline back — once the timer is armed it
     counts down without restarts."""
-    from pyisyox.constants import EventStreamStatus
-
     events._on_ws_status(EventStreamStatus.LOST_CONNECTION)
     handle_1 = events._ws_disconnect_timer
     assert handle_1 is not None
@@ -503,8 +501,6 @@ async def test_stop_cancels_pending_ws_disconnect_timer(hass, events):
     """``stop()`` must cancel any pending unavailable-flip timer —
     otherwise a config-entry reload would still trigger a stale
     unavailable signal seconds later against the new dispatcher."""
-    from pyisyox.constants import EventStreamStatus
-
     seen: list[bool] = []
     events.subscribe_ws_status(seen.append)
 
@@ -730,3 +726,77 @@ def test_variable_event_with_no_value_or_init_is_dropped(
         ),
     )
     cb.assert_not_called()
+
+
+# --- reauthentication --------------------------------------------------
+
+
+@pytest.fixture
+def entry(hass) -> MockConfigEntry:
+    """A config entry for the reauthentication flow to target."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="eisy",
+        data={
+            CONF_HOST: "https://eisy.local:443",
+            CONF_USERNAME: "me@example.com",
+            CONF_PASSWORD: "old",
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _reauth_flows(hass, entry: MockConfigEntry) -> int:
+    return len(list(entry.async_get_active_flows(hass, {SOURCE_REAUTH})))
+
+
+async def test_rejected_stream_login_starts_reauth(hass, isy_data, entry) -> None:
+    """``RECONNECT_FAILED`` normally follows a lost connection, so the
+    unavailable timer is already running when it arrives."""
+    events = IsyControllerEvents(hass, isy_data, entry.entry_id)
+    events._on_ws_status(EventStreamStatus.LOST_CONNECTION)
+    await hass.async_block_till_done()
+    assert _reauth_flows(hass, entry) == 0
+
+    events._on_ws_status(EventStreamStatus.RECONNECT_FAILED)
+    await hass.async_block_till_done()
+    assert _reauth_flows(hass, entry) == 1
+
+    events.stop()
+
+
+async def test_rejected_stream_login_starts_reauth_when_unavailable(
+    hass, isy_data, entry
+) -> None:
+    """Entities already unavailable must not suppress the prompt."""
+    events = IsyControllerEvents(hass, isy_data, entry.entry_id)
+    events._ws_connected = False
+
+    events._on_ws_status(EventStreamStatus.RECONNECT_FAILED)
+    await hass.async_block_till_done()
+    assert _reauth_flows(hass, entry) == 1
+
+
+async def test_stream_login_rejected_during_setup_starts_reauth(
+    hass, isy_data, entry
+) -> None:
+    """The stream can give up before the status listener is attached."""
+    controller = isy_data.root
+    stream = WebSocketEventStream(controller._client, controller._dispatcher)
+    stream._status = EventStreamStatus.RECONNECT_FAILED
+    controller._ws = stream
+
+    IsyControllerEvents(hass, isy_data, entry.entry_id)
+    await hass.async_block_till_done()
+    assert _reauth_flows(hass, entry) == 1
+
+
+@pytest.mark.parametrize("entry_id", [None, "removed"])
+async def test_rejected_stream_login_without_entry(hass, isy_data, entry_id) -> None:
+    """No config entry to reauthenticate is not an error."""
+    events = IsyControllerEvents(hass, isy_data, entry_id)
+    events._on_ws_status(EventStreamStatus.RECONNECT_FAILED)
+    await hass.async_block_till_done()
+    assert hass.config_entries.flow.async_progress() == []
+    events.stop()
