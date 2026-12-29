@@ -777,3 +777,28 @@ async def test_options_flow(hass) -> None:
     )
     assert result["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert entry.options == submitted
+
+
+@pytest.mark.parametrize(("changed", "reloads"), [(True, 1), (False, 0)])
+async def test_options_flow_reloads_on_change(
+    hass, changed: bool, reloads: int
+) -> None:
+    """Options are read during setup, so a change needs a reload."""
+    options = {
+        "ignore_string": "{IGNORE ME}",
+        "sensor_string": "{SENSOR}",
+        "restore_light_state": False,
+        "enable_variables": True,
+        "enable_programs": True,
+        "enable_networking": False,
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="opt-uuid", data=_build_user_input(), options=options
+    )
+    entry.add_to_hass(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**options, "enable_programs": not changed}
+        )
+    assert reload.call_count == reloads
