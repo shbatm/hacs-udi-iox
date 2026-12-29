@@ -536,7 +536,7 @@ class IsyControllerEvents:
         """Debounce timer fired without a reconnect — flip unavailable."""
         self._ws_disconnect_timer = None
         self._ws_connected = False
-        _LOGGER.warning(
+        _LOGGER.info(
             "IoX event stream did not reconnect within %ds — entities "
             "for controller %s now report unavailable",
             WS_UNAVAILABLE_DEBOUNCE_SECONDS,
