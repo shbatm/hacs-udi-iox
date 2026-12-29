@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlparse, urlunparse
 
 import probatio
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant import config_entries, core, exceptions
 from homeassistant.const import (
     CONF_HOST,
@@ -25,14 +26,7 @@ from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_UDN,
     SsdpServiceInfo,
 )
-from pyisyox import (
-    AuthError,
-    Controller,
-    ISYConnectionError,
-    ISYInvalidAuthError,
-    ISYResponseParseError,
-    PortalAuth,
-)
+from pyisyox import AuthError, ClientError, Controller, PortalAuth
 
 from .const import (
     CONF_ENABLE_NETWORKING,
@@ -136,24 +130,16 @@ async def validate_input(
             # start_websocket=False keeps the validation light — we just
             # want to confirm auth + load the config payload.
             await controller.connect(start_websocket=False)
-        try:
-            uuid = controller.config.uuid
-            # User-assigned controller name → integration card title;
-            # falls back to URL hostname.
-            root_name = controller.name
-        finally:
-            await controller.stop()
-    except ISYInvalidAuthError as error:
-        raise InvalidAuth from error
+        uuid = controller.config.uuid
+        # User-assigned controller name → integration card title;
+        # falls back to URL hostname.
+        root_name = controller.name
     except AuthError as error:
-        # PortalAuth raises this bare (not ISYInvalidAuthError) on a
-        # login rejection (e.g. HTTP 401) -- without this it fell
-        # through to the generic "Unexpected error" (#91).
         raise InvalidAuth from error
-    except ISYConnectionError as error:
+    except (ClientError, AiohttpClientError, TimeoutError) as error:
         raise CannotConnect from error
-    except ISYResponseParseError as error:
-        raise CannotConnect from error
+    finally:
+        await controller.stop()
 
     hostname = parsed_host.hostname or host
     title = f"{root_name} ({hostname})" if root_name else hostname

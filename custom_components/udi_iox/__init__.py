@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import homeassistant.helpers.device_registry as dr
 import probatio
+from aiohttp import ClientError as AiohttpClientError
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -20,13 +21,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.entity import DeviceInfo
-from pyisyox import (
-    Controller,
-    ISYConnectionError,
-    ISYInvalidAuthError,
-    ISYResponseParseError,
-    PortalAuth,
-)
+from pyisyox import AuthError, ClientError, Controller, PortalAuth
 
 from .const import (
     _LOGGER,
@@ -93,24 +88,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     )
 
     try:
-        async with asyncio.timeout(60):
-            await controller.connect()
+        await _async_connect(controller)
     except TimeoutError as err:
         raise ConfigEntryNotReady(
             f"Timed out connecting to the IoX controller; trying again later: {err}"
         ) from err
-    except ISYInvalidAuthError as err:
+    except AuthError as err:
         raise ConfigEntryAuthFailed(
             f"Invalid credentials for the IoX controller: {err}"
         ) from err
-    except ISYConnectionError as err:
+    except (ClientError, AiohttpClientError) as err:
         raise ConfigEntryNotReady(
             f"Failed to connect to the IoX controller: {err}"
-        ) from err
-    except ISYResponseParseError as err:
-        raise ConfigEntryNotReady(
-            "Invalid response from the IoX controller; ensure the firmware is up"
-            f" to date: {err}"
         ) from err
 
     isy_data.root = controller
@@ -168,6 +157,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: IsyConfigEntry) -> None:
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop)
     )
+
+
+async def _async_connect(controller: Controller) -> None:
+    """Connect, closing the controller's session if that fails."""
+    try:
+        async with asyncio.timeout(60):
+            await controller.connect()
+    except BaseException:
+        await controller.stop()
+        raise
 
 
 def _controller_label(controller: Controller, host: str) -> str:
