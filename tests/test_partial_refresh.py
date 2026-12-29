@@ -316,6 +316,8 @@ async def test_issue_lists_programs_that_did_not_load(
     )
     assert _not_loaded(hass, init_integration) == "- Lighting/Sunset Lights"
 
+    eisy.programs["0002"].loaded = True
+
     # Nothing to correct once it is deleted.
     del eisy.programs[PROGRAM]
     programs_changed()
