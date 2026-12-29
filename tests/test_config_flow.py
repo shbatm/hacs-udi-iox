@@ -77,7 +77,9 @@ def _assert_password_selector(result: dict) -> None:
 
 async def test_password_fields_use_password_selector(hass) -> None:
     _assert_password_selector(await _start_user_flow(hass))
-    _assert_password_selector(await _add_entry(hass).start_reauth_flow(hass))
+    entry = _add_entry(hass)
+    _assert_password_selector(await entry.start_reauth_flow(hass))
+    _assert_password_selector(await entry.start_reconfigure_flow(hass))
 
 
 async def test_user_step_advances_to_options_step(hass) -> None:
@@ -643,6 +645,100 @@ async def test_reauth_flow_translates_connect_errors(
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == errors
     stop.assert_awaited_once()
+
+
+# --- reconfigure --------------------------------------------------------
+
+
+async def _submit_reconfigure(hass, entry: MockConfigEntry, user_input: dict) -> dict:
+    flow = await entry.start_reconfigure_flow(hass)
+    assert flow["step_id"] == "reconfigure"
+    with patch(
+        "custom_components.udi_iox.async_setup_entry", AsyncMock(return_value=True)
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input
+        )
+        await hass.async_block_till_done()
+    return result
+
+
+@pytest.mark.parametrize(
+    ("password", "stored"),
+    [
+        ({}, "swordfish"),
+        ({CONF_PASSWORD: ""}, "swordfish"),
+        ({CONF_PASSWORD: "n"}, "n"),
+    ],
+    ids=["omitted", "empty", "changed"],
+)
+async def test_reconfigure_updates_entry(
+    hass, password: dict[str, str], stored: str
+) -> None:
+    """The new URL is validated and stored; the password only changes if
+    one was entered."""
+    entry = _add_entry(hass)
+    with _patch_validate("reauth-uuid") as validate:
+        result = await _submit_reconfigure(
+            hass,
+            entry,
+            {
+                CONF_HOST: "https://192.0.2.10:443",
+                CONF_USERNAME: "new@example.com",
+                CONF_VERIFY_SSL: True,
+                **password,
+            },
+        )
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert dict(entry.data) == {
+        CONF_HOST: "https://192.0.2.10:443",
+        CONF_USERNAME: "new@example.com",
+        CONF_PASSWORD: stored,
+        CONF_VERIFY_SSL: True,
+    }
+    assert validate.await_args.args[1] == dict(entry.data)
+
+
+async def test_reconfigure_rejects_different_controller(hass) -> None:
+    entry = _add_entry(hass)
+    before = dict(entry.data)
+    with _patch_validate("other-uuid"):
+        result = await _submit_reconfigure(
+            hass,
+            entry,
+            {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        )
+    assert result["type"] == data_entry_flow.FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert dict(entry.data) == before
+
+
+@pytest.mark.parametrize(("raised", "errors"), CONNECT_ERRORS)
+async def test_reconfigure_translates_connect_errors(
+    hass, raised: Exception, errors: dict[str, str]
+) -> None:
+    """A failed connection keeps the form open and the entry unchanged."""
+    entry = _add_entry(hass)
+    before = dict(entry.data)
+    with patch.object(Controller, "connect", AsyncMock(side_effect=raised)):
+        result = await _submit_reconfigure(
+            hass,
+            entry,
+            {CONF_HOST: "https://192.0.2.10:443", CONF_USERNAME: "me@example.com"},
+        )
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == errors
+    assert dict(entry.data) == before
+
+
+async def test_reconfigure_requires_url_scheme(hass) -> None:
+    result = await _submit_reconfigure(
+        hass,
+        _add_entry(hass),
+        {CONF_HOST: "192.0.2.10", CONF_USERNAME: "me@example.com"},
+    )
+    assert result["errors"] == {"base": "invalid_host"}
 
 
 # --- options flow -----------------------------------------------------

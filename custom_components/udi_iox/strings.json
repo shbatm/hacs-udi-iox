@@ -20,6 +20,16 @@
           "password": "Universal Devices portal password"
         }
       },
+      "reconfigure": {
+        "title": "Change the connection to your eisy",
+        "description": "Host must be a full URL, e.g., {sample_ip}\n\nLeave the password empty to keep the current one.",
+        "data": {
+          "username": "Universal Devices portal email",
+          "host": "URL",
+          "password": "Universal Devices portal password",
+          "verify_ssl": "Verify SSL certificate (uncheck for self-signed cert)"
+        }
+      },
       "options": {
         "title": "IoX Options",
         "description": "Configure how entities are created. Revisit anytime via Configure.",
@@ -49,6 +59,7 @@
     },
     "abort": {
       "already_configured": "Device is already configured",
+      "unique_id_mismatch": "This URL belongs to a different controller. Add it as a new integration entry instead.",
       "unsupported_firmware": "This integration requires IoX firmware 6.x or newer. The discovered controller is running an older firmware."
     }
   },

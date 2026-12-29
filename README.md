@@ -90,6 +90,10 @@ All of these are revisitable at any time via **Settings → Devices & Services �
 | **Enable adding program entities** (`enable_programs`) | on | When **off**, IoX programs are not exposed as switches / covers / locks / etc. Turn off if you don't drive IoX programs from HA. |
 | **Enable adding network resource entities** (`enable_networking`) | off | When **on**, IoX network resources (HTTP / TCP / UDP triggers configured under Network → Network Resources in the admin UI) are surfaced as buttons. |
 
+### Changing the URL or credentials
+
+If your eisy gets a new IP address or hostname, go to **Settings → Devices & Services → Universal Devices IoX → ⋮ → Reconfigure**. You can change the URL, portal login and SSL verification there. Leave the password empty to keep the current one. The new URL must point to the same controller, so your devices and entities are kept.
+
 ### Reauthentication
 
 If you change your Universal Devices portal password the integration will detect the failed login on the next refresh and surface a Repair card prompting you to reauthenticate. The reauth flow asks for the username + password only — the host stays as-is.
