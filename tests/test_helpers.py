@@ -27,6 +27,8 @@ from pyisyox.client import NodePropertyValue
 from pyisyox.testing import (
     make_classified_node_record,
     make_controller,
+    make_folder_record,
+    make_group_record,
     make_load_result,
     make_node,
     make_node_record,
@@ -741,6 +743,45 @@ def test_aux_property_with_binary_uom_routes_to_binary_sensor(
 
 
 # --- ignore / sensor identifier ---------------------------------------
+
+
+@pytest.mark.parametrize("marked", ["F1", "F2"])
+def test_ignore_string_on_folder_skips_contents(isy_data, options, marked):
+    """Everything in a marked folder is left out, also in its subfolders."""
+    names = {"F1": "Outer", "F2": "Inner"}
+    names[marked] += " {IGNORE ME}"
+    folders = {
+        "F1": make_folder_record("F1", names["F1"]),
+        "F2": make_folder_record("F2", names["F2"], parent_address="F1"),
+        "F3": make_folder_record("F3", "Kitchen"),
+    }
+    nodes = {
+        address: make_classified_node_record(address, address, target="switch")
+        for address in ("A 1", "A 2", "B 1")
+    }
+    nodes["A 1"].parent_address = "F2"
+    nodes["A 2"].parent_address = "A 1"  # A button of the device above.
+    nodes["B 1"].parent_address = "F3"
+    groups = {
+        address: make_group_record(address, address) for address in ("101", "102")
+    }
+    groups["101"].parent_address = "F2"
+    groups["102"].parent_address = "F3"
+    controller = make_controller(
+        make_load_result(nodes=nodes, groups=groups, folders=folders)
+    )
+
+    _categorize_nodes(
+        isy_data,
+        controller.nodes,
+        options,
+        controller=controller,
+        host="https://eisy.local",
+    )
+
+    assert set(isy_data.devices) == {"B 1"}
+    assert [node.address for node in isy_data.nodes[Platform.SWITCH]] == ["B 1"]
+    assert set(isy_data.scene_kinds) == {"102"}
 
 
 def test_ignore_string_skips_node(isy_data, controller):

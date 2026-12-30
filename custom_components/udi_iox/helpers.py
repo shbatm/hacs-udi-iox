@@ -7,6 +7,7 @@ primary platform fan out into ``aux_properties``.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -17,6 +18,7 @@ from pyisyox import (
     ClassificationResult,
     ControllablePlatform,
     Controller,
+    Folder,
     Group,
     Node,
     Program,
@@ -340,24 +342,39 @@ def _drop_redundant_status_sensors(isy_data: IsyData) -> None:
     ]
 
 
-def _suggested_area_for_node(controller: Controller, node: Node) -> str | None:
-    """Walk ``parent_address`` until a folder is hit; mirrors HA core
-    ``isy994``'s ``node.folder``-as-``suggested_area``. Climbs through
-    node ancestors so a sub-button on a primary inside a folder still
-    resolves. ``None`` for root-level nodes."""
+def _folders_above(controller: Controller, item: Node | Group) -> Iterator[Folder]:
+    """The folders that contain a node or scene, innermost first.
+
+    Climbs through node ancestors, so a sub-button on a primary inside a
+    folder still resolves.
+    """
     # ``visited`` guards against a malformed parent-address cycle.
     visited: set[str] = set()
-    address = node.parent_address
+    address = item.parent_address
     while address and address not in visited:
         visited.add(address)
-        folder = controller.folders.get(address)
-        if folder is not None:
-            return folder.name or None
-        parent_node = controller.nodes.get(address)
-        if parent_node is None:
-            return None
-        address = parent_node.parent_address
-    return None
+        parent: Folder | Node | None = controller.folders.get(address)
+        if parent is not None:
+            yield parent
+        else:
+            parent = controller.nodes.get(address)
+        address = parent.parent_address if parent is not None else None
+
+
+def _is_ignored(
+    controller: Controller, item: Node | Group, ignore_identifier: str
+) -> bool:
+    """Whether the Ignore String is in the name of ``item`` or a folder above it."""
+    return ignore_identifier in item.name or any(
+        ignore_identifier in folder.name for folder in _folders_above(controller, item)
+    )
+
+
+def _suggested_area_for_node(controller: Controller, node: Node) -> str | None:
+    """Name of the innermost folder; mirrors HA core ``isy994``'s
+    ``node.folder``-as-``suggested_area``. ``None`` for root-level nodes."""
+    folder = next(_folders_above(controller, node), None)
+    return (folder.name or None) if folder is not None else None
 
 
 def _device_parent_address(node: Node) -> str | None:
@@ -410,13 +427,13 @@ def _generate_device_info(
 
 def _categorize_groups(
     isy_data: IsyData,
-    groups: dict[str, Group],
+    controller: Controller,
     ignore_identifier: str,
     sensor_identifier: str,
 ) -> None:
     """Pick the platform of each scene."""
-    for group in groups.values():
-        if ignore_identifier in group.name:
+    for group in controller.groups.values():
+        if _is_ignored(controller, group, ignore_identifier):
             continue
         # User-forced sensor classification: a marked scene becomes a
         # read-only binary_sensor instead of the default switch. Mirrors
@@ -460,12 +477,10 @@ def _categorize_nodes(
     sensor_identifier = isy_options.get(CONF_SENSOR_STRING, DEFAULT_SENSOR_STRING)
 
     # Groups (scenes) come from controller.groups, not the node dict.
-    _categorize_groups(
-        isy_data, controller.groups, ignore_identifier, sensor_identifier
-    )
+    _categorize_groups(isy_data, controller, ignore_identifier, sensor_identifier)
 
     for node in nodes.values():
-        if ignore_identifier in node.name:
+        if _is_ignored(controller, node, ignore_identifier):
             continue
 
         # DeviceInfo population is wider than the root scaffold: plugin
