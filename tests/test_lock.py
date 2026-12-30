@@ -69,7 +69,7 @@ async def test_lock_attrs_unknown_status_yields_none() -> None:
 
 
 async def test_lock_attrs_track_value_to_state_mapping() -> None:
-    """ST=100 → locked True; ST=0 → locked False; other → None."""
+    """ST=100 → locked; ST=0 → unlocked; 101 → unknown; 102 → jammed."""
     from unittest.mock import patch
 
     from pyisyox.client import NodePropertyValue
@@ -85,7 +85,12 @@ async def test_lock_attrs_track_value_to_state_mapping() -> None:
     controller = make_controller(make_load_result())
     isy_data = isy_data_for(controller)
 
-    for raw, expected in [("100", True), ("0", False), ("50", None)]:
+    for raw, expected, state in [
+        ("100", True, "locked"),
+        ("0", False, "unlocked"),
+        ("101", None, None),
+        ("102", None, "jammed"),
+    ]:
         record = make_node_record(
             "L 1",
             "Door",
@@ -100,6 +105,7 @@ async def test_lock_attrs_track_value_to_state_mapping() -> None:
         with patch.object(entity, "async_write_ha_state"):
             entity.async_on_update(None, "")  # type: ignore[arg-type]
         assert entity.is_locked is expected, f"raw={raw}"
+        assert entity.state == state, f"raw={raw}"
 
 
 async def test_lock_secure_translates_node_command_errors() -> None:

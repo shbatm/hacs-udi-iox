@@ -23,6 +23,7 @@ from .entity import (
 from .models import IsyConfigEntry
 
 VALUE_TO_STATE = {0: False, 100: True}
+STATUS_JAMMED = 102
 
 PARALLEL_UPDATES = 0
 
@@ -57,18 +58,21 @@ class ISYLockEntity(ISYNodeEntity, LockEntity):
     async def async_added_to_hass(self) -> None:
         """Subscribe to events and set initial state."""
         await super().async_added_to_hass()
+        self._update_state()
+
+    @callback
+    def _update_state(self) -> None:
+        """Read the lock state from the node's status."""
         status = node_status_int(self._node)
         self._attr_is_locked = (
             VALUE_TO_STATE.get(status) if status is not None else None
         )
+        self._attr_is_jammed = status == STATUS_JAMMED
 
     @callback
     def async_on_update(self, event: NodeEventType, key: str) -> None:
         """Handle a control event from the ISY Node."""
-        status = node_status_int(self._node)
-        self._attr_is_locked = (
-            VALUE_TO_STATE.get(status) if status is not None else None
-        )
+        self._update_state()
         super().async_on_update(event, key)
 
     async def async_lock(self, **kwargs: Any) -> None:
