@@ -177,7 +177,7 @@ class PartialRefresh:
             return
         fresh = IsyData()
         groups = self._isy_data.root.groups
-        _categorize_groups(fresh, groups, self._ignore, self._sensor)
+        _categorize_groups(fresh, self._isy_data.root, self._ignore, self._sensor)
         before, after = self._isy_data.scene_kinds, fresh.scene_kinds
         for address, kind in before.items():
             if after.get(address, kind) != kind:
