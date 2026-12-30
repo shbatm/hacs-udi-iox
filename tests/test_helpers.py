@@ -24,6 +24,8 @@ import pytest
 from homeassistant.const import Platform
 from pyisyox import Node
 from pyisyox.client import NodePropertyValue
+from pyisyox.schema.cmd import Command
+from pyisyox.schema.nodedef import NodeCommands, NodeDef
 from pyisyox.testing import (
     make_classified_node_record,
     make_controller,
@@ -97,6 +99,21 @@ def test_lock_classifies_as_lock(isy_data, options, controller):
     node = _node(controller, "A 1", target="lock")
     _categorize(isy_data, node, options, controller=controller)
     assert isy_data.nodes[Platform.LOCK] == [node]
+
+
+def test_zwave_lock_classifies_as_lock(isy_data, options, controller):
+    """IoX 6 gives Z-Wave locks LOCK and UNLOCK commands (#154)."""
+    node = _node(controller, "ZY010_1", nodedef_id="ZY010_1", family_id="12")
+    node._nodedef = NodeDef(
+        id="ZY010_1",
+        family_id="12",
+        instance_id="1",
+        cmds=NodeCommands(accepts=[Command(id="LOCK"), Command(id="UNLOCK")]),
+    )
+    _categorize(isy_data, node, options, controller=controller)
+    assert isy_data.nodes[Platform.LOCK] == [node]
+    # The lock replaces the buttons for its commands.
+    assert isy_data.aux_properties[Platform.BUTTON] == []
 
 
 def test_dimmable_classifies_as_light(isy_data, options, controller):
